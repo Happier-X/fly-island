@@ -23,32 +23,32 @@ tauri-build = { version = "2", features = [] }
 # 独立 crate 保留它原有的 unsafe 写法与依赖版本，不受本目录的 clippy 规则约束。
 airsnip = { path = "../crates/airsnip" }
 arboard = "3"
-base64 = "0.22"
+base64 = "0.23"
 flate2 = "1"
 clipboard-win = "5"
-getrandom = "0.3"
+getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 imap = "3.0.0-alpha.15"
 imap-proto = "0.16"
 keyring = { version = "4.2", default-features = false, features = ["v1", "windows-native-keyring-store"] }
-mailparse = "0.17"
+mailparse = "0.19"
 native-tls = "0.2"
-pollster = "0.4"
+pollster = "1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 # Read-only access to Cindy's local database (cindy_notifications/cindy.rs).
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 # No `zip`: it only unpacks v1-style .zip updates, and releases ship the bare
 # installer (createUpdaterArtifacts: true). Leaves out its old zip 4.x crate.
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
-window-vibrancy = "0.6"
-windows = { version = "0.61", features = ["ApplicationModel", "Devices_Bluetooth", "Devices_Bluetooth_GenericAttributeProfile", "Devices_Enumeration", "Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams", "UI_Notifications_Management", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_HumanInterfaceDevice", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Diagnostics_ToolHelp", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_Security", "Win32_System_Threading", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Wdk_System_Threading"] }
-windows-future = { version = "0.2", features = ["std"] }
+window-vibrancy = "0.8"
+windows = { version = "0.62", features = ["ApplicationModel", "Devices_Bluetooth", "Devices_Bluetooth_GenericAttributeProfile", "Devices_Enumeration", "Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams", "UI_Notifications_Management", "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_HumanInterfaceDevice", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Diagnostics_ToolHelp", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_Security", "Win32_System_Threading", "Win32_System_Variant", "Win32_System_WinRT", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Wdk_System_Threading"] }
+windows-future = { version = "0.3", features = ["std"] }
 
 [lints.clippy]
 # Phase 6.3 起为 deny：unsafe 块必须有 SAFETY 注释，生产代码不用 unwrap / expect（测试放行见 clippy.toml）。
@@ -57,4 +57,4 @@ unwrap_used = "deny"
 expect_used = "deny"
 
 [dev-dependencies]
-windows = { version = "0.61", features = ["ApplicationModel", "UI_Notifications_Management", "Win32_System_WinRT", "Win32_UI_Accessibility"] }
+windows = { version = "0.62", features = ["ApplicationModel", "UI_Notifications_Management", "Win32_System_WinRT", "Win32_UI_Accessibility"] }

@@ -18,9 +18,9 @@ log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusty-leveldb = "4"
-rusqlite = { version = "0.32", features = ["bundled"] }
-base64 = "0.22"
-pollster = "0.4"
+rusqlite = { version = "0.43", features = ["bundled"] }
+base64 = "0.23"
+pollster = "1"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 webpki-roots = "1"
 arboard = "3"
@@ -29,7 +29,7 @@ image = { version = "0.25", default-features = false, features = ["bmp", "png"] 
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "blocking"] }
 flate2 = "1"
 semver = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "net"] }
 airsnip = { path = "../crates/airsnip" }

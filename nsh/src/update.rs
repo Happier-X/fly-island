@@ -105,7 +105,7 @@ pub fn download_and_stage(available: &Available, parent: &Path) -> Result<PathBu
     if bytes.len() as u64 > MAX_PACKAGE_BYTES {
         return Err("更新包超过 240 MB，已拒绝。".to_string());
     }
-    let actual = format!("{:x}", Sha256::digest(&bytes));
+    let actual = sha256_hex(&bytes);
     if actual != available.sha256 {
         return Err(format!(
             "SHA-256 不匹配：期望 {}，实际 {actual}",
@@ -183,6 +183,10 @@ pub fn install_and_restart(staging: &Path, target: &Path) -> Result<(), String> 
     Ok(())
 }
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn find_exe(root: &Path) -> Result<PathBuf, String> {
     let entries = fs::read_dir(root).map_err(|error| format!("读取更新目录失败：{error}"))?;
     for entry in entries.filter_map(Result::ok) {
@@ -227,6 +231,18 @@ mod tests {
         format!(
             "{{\"version\":\"{version}\",\"url\":\"http://127.0.0.1/a.zip\",\"sha256\":\"{hash}\",\"notes\":\"n\"}}"
         )
+    }
+
+    #[test]
+    fn sha256_is_lowercase_and_keeps_leading_zeroes() {
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256_hex(b"hello"),
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        );
     }
 
     #[test]
