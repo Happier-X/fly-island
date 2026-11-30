@@ -78,6 +78,11 @@ fn migrate() {
     }
 }
 
+/// Folds an early value name into the current one at startup, without waiting for the tray menu.
+pub fn migrate_legacy_name() {
+    migrate();
+}
+
 pub fn enabled() -> bool {
     migrate();
     exists(VALUE_NAME)

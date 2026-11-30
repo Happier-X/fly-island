@@ -292,6 +292,7 @@ mod host {
 
     pub fn run() -> std::process::ExitCode {
         env_logger::init();
+        crate::autostart::migrate_legacy_name();
         // SAFETY: process setup before any window exists.
         unsafe {
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
