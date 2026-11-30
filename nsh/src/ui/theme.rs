@@ -121,6 +121,9 @@ pub const DOT_CLIPBOARD: Color = Color::rgba(244, 167, 196, 255);
 pub const DOT_SHELF: Color = Color::rgba(216, 214, 207, 255);
 pub const DOT_TRANSLATION: Color = Color::rgba(255, 154, 118, 255);
 pub const DOT_BATTERY: Color = Color::rgba(154, 226, 189, 255);
+/// Messages has no dot in Tauri (it opens from the collapsed bar); the accent
+/// marks it so the NSH page set stays reachable from the header.
+pub const DOT_MESSAGES: Color = ACCENT;
 
 // --- Type ---------------------------------------------------------------------------
 

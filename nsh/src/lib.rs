@@ -52,6 +52,19 @@ use translation_ui::{TranslationSettings, TranslationState};
 use media::MediaState;
 use ui::{icons, theme, widgets};
 
+/// The pages the expanded island can show, one at a time. Tauri's set also has
+/// `todo` (the default there) and `settings`; NSH has no todo data and opens
+/// settings inside the card, so its dots are this list.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IslandPage {
+    Clipboard,
+    Shelf,
+    Translation,
+    Music,
+    Battery,
+    Messages,
+}
+
 #[cfg(feature = "embedded")]
 fn wechat_set_enabled(enabled: bool) {
     embedded::set_wechat_enabled(enabled);
@@ -170,6 +183,7 @@ pub(crate) fn palette(dark: bool) -> Palette {
 }
 
 #[derive(Clone, Copy)]
+#[allow(dead_code)]
 struct AiState {
     enabled: Signal<bool>,
     snapshot: Signal<AiSnapshot>,
@@ -440,8 +454,7 @@ pub fn App() -> impl IntoElement {
     let lyrics = lyrics_ui::start(media_state, lyrics_folder, lyrics_online, lyrics_chinese);
 
     translation::hotkey::start(&saved.translation_shortcut, saved.translation_enabled);
-    let island_page = signal(false);
-    let shelf_page = signal(false);
+    let page = signal(IslandPage::Clipboard);
 
     #[cfg(feature = "embedded")]
     {
@@ -451,7 +464,7 @@ pub fn App() -> impl IntoElement {
             .collect();
         if !paths.is_empty() {
             file_shelf_ui::add_dropped(shelf, paths);
-            shelf_page.set(true);
+            page.set(IslandPage::Shelf);
             window::set_expanded(expanded, true);
         }
     }
@@ -464,10 +477,10 @@ pub fn App() -> impl IntoElement {
         let _ = launcher_dirty.get();
         save_settings(settings_state);
     });
-    effect(move || translation_active.set(translation.open.get() || island_page.get()));
+    effect(move || translation_active.set(translation.open.get() || page.get() == IslandPage::Translation));
     effect(move || {
-        if island_page.get() && !translation_settings.enabled.get() {
-            island_page.set(false);
+        if page.get() == IslandPage::Translation && !translation_settings.enabled.get() {
+            page.set(IslandPage::Clipboard);
         }
     });
     effect(move || {
@@ -485,7 +498,7 @@ pub fn App() -> impl IntoElement {
     embedded::start(expanded, settings_open);
 
     effect(move || {
-        if shelf_page.get() {
+        if page.get() == IslandPage::Shelf {
             file_shelf_ui::refresh(shelf);
         }
     });
@@ -494,8 +507,7 @@ pub fn App() -> impl IntoElement {
     {
         let shelf_state = shelf;
         let expanded_signal = expanded;
-        let shelf_page_signal = shelf_page;
-        let island_page_signal = island_page;
+        let page_signal = page;
         spawn(async move {
             loop {
                 timer(Duration::from_millis(80)).await;
@@ -513,8 +525,7 @@ pub fn App() -> impl IntoElement {
                     continue;
                 }
                 file_shelf_ui::add_dropped(shelf_state, paths);
-                shelf_page_signal.set(true);
-                island_page_signal.set(false);
+                page_signal.set(IslandPage::Shelf);
                 shelf_state.dropping.set(true);
                 if !expanded_signal.get_untracked() {
                     window::set_expanded(expanded_signal, true);
@@ -530,7 +541,7 @@ pub fn App() -> impl IntoElement {
         .items_center()
         .justify_center()
         .child(when(expanded, move || {
-            expanded_island(expanded, settings_open, island_page, shelf_page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, wechat, wechat_enabled, qq, qq_enabled)
+            expanded_island(expanded, settings_open, page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, wechat, wechat_enabled, qq, qq_enabled)
         }))
         .child(when(move || !expanded.get(), move || {
             collapsed_island(expanded, shelf, shelf_show_count, items, dark, ai_state, media_state, lyrics)
@@ -671,8 +682,7 @@ fn copy_target(item: &ClipItem) -> CopyTarget {
 fn expanded_island(
     expanded: Signal<bool>,
     settings_open: Signal<bool>,
-    island_page: Signal<bool>,
-    shelf_page: Signal<bool>,
+    page: Signal<IslandPage>,
     shelf: file_shelf_ui::ShelfState,
     query: Signal<String>,
     items: Signal<Vec<ClipItem>>,
@@ -706,8 +716,7 @@ fn expanded_island(
         .child(expanded_header(
             expanded,
             settings_open,
-            island_page,
-            shelf_page,
+            page,
             launcher,
             launcher_settings,
             dark,
@@ -728,17 +737,18 @@ fn expanded_island(
                 .flex_col()
                 .rounded(px(theme::PANEL_RADIUS))
                 .overflow_hidden()
-                .child(when(move || island_page.get(), move || {
+                .child(when(move || page.get() == IslandPage::Clipboard, move || {
+                    search_and_list(query, items, visible, dark)
+                }))
+                .child(when(move || page.get() == IslandPage::Shelf, move || file_shelf_ui::panel(shelf, dark)))
+                .child(when(move || page.get() == IslandPage::Translation, move || {
                     translation_ui::island_panel(translation, translation_settings, settings_open, dark)
                 }))
-                .child(when(move || shelf_page.get(), move || file_shelf_ui::panel(shelf, dark)))
-                .child(when(move || !island_page.get() && !shelf_page.get(), move || {
+                .child(when(move || page.get() == IslandPage::Music, move || {
                     view()
-                        .flex_1()
                         .w_full()
                         .min_w(px(0.0))
                         .flex_col()
-                        .child(when(move || ai.enabled.get(), move || ai_panel(ai, dark)))
                         .child(when(
                             move || media_state.get().as_ref().is_some_and(|media| media.available),
                             move || media_panel(media_state, dark),
@@ -751,10 +761,17 @@ fn expanded_island(
                             move || media_state.get().as_ref().is_some_and(|media| media.available),
                             move || lyrics_ui::panel(lyrics, media_state, dark),
                         ))
-                        .child(when(move || !batteries.get().is_empty(), move || battery_panel(batteries, dark)))
+                }))
+                .child(when(move || page.get() == IslandPage::Battery, move || {
+                    battery_panel(batteries, dark)
+                }))
+                .child(when(move || page.get() == IslandPage::Messages, move || {
+                    view()
+                        .w_full()
+                        .min_w(px(0.0))
+                        .flex_col()
                         .child(wechat_panel(wechat, wechat_enabled, dark))
                         .child(when(move || qq_enabled.get(), move || qq_ui::panel(qq, dark)))
-                        .child(search_and_list(query, items, visible, dark))
                 })),
         )
 }
@@ -762,14 +779,12 @@ fn expanded_island(
 fn expanded_header(
     expanded: Signal<bool>,
     settings_open: Signal<bool>,
-    island_page: Signal<bool>,
-    shelf_page: Signal<bool>,
+    page: Signal<IslandPage>,
     launcher: LauncherState,
     launcher_settings: LauncherSettingsState,
     dark: Signal<bool>,
     ai: AiState,
 ) -> impl IntoElement {
-    let on_clipboard = move || !island_page.get() && !shelf_page.get();
     // One relative row: the title and page dots flow from the left, the action
     // cluster is pinned at `ISLAND_ACTIONS_INSET` so it cannot be pushed out by
     // whatever the title or a long page row happens to measure.
@@ -817,28 +832,12 @@ fn expanded_header(
                 .items_center()
                 .gap(px(theme::SPACE_XS))
                 .flex_shrink(0.0)
-                .child(widgets::page_dot(theme::DOT_CLIPBOARD, on_clipboard()).on_press(
-                    move || {
-                        island_page.set(false);
-                        shelf_page.set(false);
-                    },
-                ))
-                .child(
-                    widgets::page_dot(theme::DOT_SHELF, shelf_page.get()).on_press(
-                        move || {
-                            island_page.set(false);
-                            shelf_page.set(true);
-                        },
-                    ),
-                )
-                .child(
-                    widgets::page_dot(theme::DOT_TRANSLATION, island_page.get()).on_press(
-                        move || {
-                            island_page.set(true);
-                            shelf_page.set(false);
-                        },
-                    ),
-                ),
+                .child(page_dot_button(page, IslandPage::Clipboard, theme::DOT_CLIPBOARD))
+                .child(page_dot_button(page, IslandPage::Shelf, theme::DOT_SHELF))
+                .child(page_dot_button(page, IslandPage::Translation, theme::DOT_TRANSLATION))
+                .child(page_dot_button(page, IslandPage::Music, theme::DOT_MUSIC))
+                .child(page_dot_button(page, IslandPage::Battery, theme::DOT_BATTERY))
+                .child(page_dot_button(page, IslandPage::Messages, theme::DOT_MESSAGES)),
         )
         .child(
             view()
@@ -877,6 +876,14 @@ fn expanded_header(
         )
 }
 
+/// One page dot: the page's colour, lit while its page is the one showing.
+fn page_dot_button(page: Signal<IslandPage>, target: IslandPage, color: Color) -> impl IntoElement {
+    widgets::page_dot(color, page.get() == target).on_press(move || page.set(target))
+}
+
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
 fn ai_panel(ai: AiState, dark: Signal<bool>) -> impl IntoElement {
     view()
         .flex_col()
@@ -890,6 +897,9 @@ fn ai_panel(ai: AiState, dark: Signal<bool>) -> impl IntoElement {
         }))
 }
 
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
 fn ai_summary_row(ai: AiState, dark: Signal<bool>   ) -> impl IntoElement {
     view()
         .flex_row()
@@ -915,6 +925,9 @@ fn ai_summary_row(ai: AiState, dark: Signal<bool>   ) -> impl IntoElement {
         )
 }
 
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
 fn ai_row(ai: AiState, session: ReadSignal<AgentSession>, dark: Signal<bool>) -> impl IntoElement {
     let session = session.get();
     let state = session.state;
@@ -957,6 +970,9 @@ fn ai_state_color(palette: Palette, state: Option<AgentState>) -> Color {
     }
 }
 
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
 fn ai_state_label(state: AgentState) -> String {
     match state {
         AgentState::Attention => t!("island.ai_attention"),
@@ -979,6 +995,9 @@ fn ai_inline_label(ai: AiState) -> String {
     }
 }
 
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
 fn ai_counts(ai: AiState) -> String {
     let snapshot = ai.snapshot.get();
     let mut parts = Vec::new();
@@ -1633,7 +1652,9 @@ fn search_and_list(
     // height; nesting a second scroll view inside it left the list with no
     // height to show.
     view()
-        .w_full()
+        // Inside the page scroll the width is the card's, not the content's;
+        // without this the longest preview widens every row past the card.
+        .w(px(theme::EXPANDED_WIDTH))
         .min_w(px(0.0))
         .flex_col()
         .gap(px(theme::SPACE_LG))
@@ -1735,6 +1756,8 @@ fn history_row(item: ReadSignal<ClipItem>, items: Signal<Vec<ClipItem>>) -> impl
         .flex_row()
         .items_center()
         .gap(px(theme::SPACE_MD))
+        .w_full()
+        .min_w(px(0.0))
         .h(px(44.0))
         .px(px(theme::SPACE_MD))
         .border_b(px(1.0))
@@ -1747,6 +1770,7 @@ fn history_row(item: ReadSignal<ClipItem>, items: Signal<Vec<ClipItem>>) -> impl
                 .flex_1()
                 .min_w(px(0.0))
                 .h_full()
+                .overflow_hidden()
                 .flex_row()
                 .items_center()
                 .gap(px(theme::SPACE_MD))
