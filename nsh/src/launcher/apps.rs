@@ -8,6 +8,10 @@ use std::{
 
 use super::{EntryKind, LauncherEntry};
 
+/// The island has no console, so a child process opened without this flag flashes a window.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 const START_MENU_DEPTH: usize = 4;
 const MAX_APPS: usize = 4_000;
 
@@ -106,14 +110,16 @@ fn skipped(name: &str) -> bool {
 }
 
 fn collect_uwp(entries: &mut Vec<LauncherEntry>, seen: &mut HashSet<String>) {
-    let output = std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress",
-        ])
-        .output();
+    let mut command = std::process::Command::new("powershell.exe");
+    command.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress",
+    ]);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+    let output = command.output();
     let Ok(output) = output else {
         return;
     };

@@ -169,8 +169,12 @@ pub fn install_and_restart(staging: &Path, target: &Path) -> Result<(), String> 
             "@echo off\r\ntimeout /t 2 /nobreak >nul\r\nxcopy /E /I /Y \"{staging_text}\\*\" \"{target_text}\\\" >nul\r\nstart \"\" \"{target_text}\\{exe_name}\"\r\ndel \"%~f0\"\r\n"
         );
         fs::write(&helper, script).map_err(|error| format!("写入更新重启脚本失败：{error}"))?;
-        Command::new("cmd")
-            .args(["/C", &helper.display().to_string()])
+        let mut command = Command::new("cmd");
+        command.args(["/C", &helper.display().to_string()]);
+        // The island itself has no console; without this the helper flashes a window.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+        command
             .spawn()
             .map_err(|error| format!("启动更新重启脚本失败：{error}"))?;
         return Ok(());
