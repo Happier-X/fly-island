@@ -50,11 +50,11 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 3 | 页头（标题 / 页点 / 工具按钮） | `IslandHeader.tsx/.css` | `lib.rs::expanded_header` | 完成：单行 `relative` 行，标题与页点从左侧流式排布，工具按钮组 `absolute().left(462)` + `justify_end()` 右对齐，右内边距实测 20.0（两档 DPI） |
 | 4 | 剪贴板列表 | `ClipboardHistoryItemRow`、`ClipboardFilters`、`ClipboardHistoryPanel.css` | `lib.rs::search_and_list` / `history_row` | 视觉对齐完成（见下方逐项表）；四项功能不做 |
 | 5 | 设置页 | `src/components/settings/` | `lib.rs` 设置区 | 待做 |
-| 6 | 消息（QQ / 微信 / 邮件） | `IslandMessages*`、`qq_ui.rs`、`mail_ui.rs` | 对应 `*_ui.rs` | 待做 |
-| 7 | 电量 | `IslandBattery*` | `lib.rs::battery_panel` | 待做 |
-| 8 | 媒体 | `IslandMusic*` | `lib.rs::media_panel` | 待做 |
+| 6 | 消息（QQ / 微信 / 邮件） | `IslandMessages*`、`QQNotifications.css` | `qq_ui.rs::panel`、`lib.rs::messages_page` | 视觉对齐完成（见下方逐项表）；邮件阅读整页未移植 |
+| 7 | 电量 | `PeripheralBatteryPanel.css` | `lib.rs::battery_panel` | 视觉对齐完成（见下方逐项表） |
+| 8 | 媒体 | `MusicPlayerPanel.css` | `lib.rs::music_page` | 视觉对齐完成（见下方逐项表）；对照表未移植 |
 | 9 | 歌词 | `CollapsedLyric` | `lyrics_ui.rs` | 待做 |
-| 10 | 翻译 | `src/components/translation/` | `translation_ui.rs` | 待做 |
+| 10 | 翻译 | `src/features/translation/TranslationPanel.css` | `translation_ui.rs` | 视觉对齐完成（见下方逐项表） |
 | 11 | 快捷启动 | `IslandLauncher*` | `launcher_ui.rs` | 待做 |
 | 12 | 文件暂存 | `IslandShelf*` | `file_shelf_ui.rs` | 视觉对齐完成（见下方逐项表）；多选条、固定徽标、动量动画未做 |
 | 13 | 截图工具 | `IslandScreenshot*` | `screenshot_ui.rs` / `screenshot_advanced_ui.rs` | 待做 |
@@ -102,11 +102,11 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 面板底/描边 | `linear-gradient(145deg, white-a09, rgba(255,255,255,.018))` 叠 `rgba(20,20,25,.88)`，`inset 0 0 0 1px white-a09` | `SHELF_BG = rgba(20,20,25,224)` + 1px `WHITE_A09` 描边 | 已对齐（渐变层省略，见差异 1） |
 | 圆角 | `var(--island-panel-radius, 10px)` | `PANEL_RADIUS = 10` | 已对齐 |
 | 布局切换 | `getShelfLayout`：`≤4` 磁贴，`>4` 行 | 同判断（`items.len() <= 4`） | 已对齐 |
-| 磁贴网格 | `repeat(4, minmax(0,1fr))`，`gap: --space-xs` = 4 | 每格 145×118、`gap(SPACE_XS=4)`、不换行 | 已对齐（145 = (594-12)/4，见差异 2） |
+| 磁贴网格 | `repeat(4, minmax(0,1fr))`，`gap: --space-xs` = 4 | `.grid().grid_template_columns("repeat(4, minmax(0,1fr))")` + `gap_x(4)`，卡片 `w_full().min_w(0)` 只定高 | 已对齐（不再写死 145） |
 | 磁贴内部 | `grid-template-rows: 48px auto`、`gap: 10`、`padding: 16px 10px 0` | 48px 图 + 名称 + 尺寸，`gap(10)`、`pt(16)`、`px(10)` | 已对齐 |
 | 磁贴名称 | 12px / 600 / 行高 16 / 居中 / 扩展名 `--text-2` | 12px / `SEMIBOLD` / 居中 / 单色 `TEXT_1` | 名称文字已对齐；扩展名分色未做（差异 3） |
 | 磁贴尺寸行 | 11px / 行高 14 / `--text-3` / 等宽数字 | 11px / `TEXT_3` | 已对齐（等宽数字未设） |
-| 行布局 | `repeat(2, minmax(0,1fr))`，`grid-auto-rows: 44px`，`gap: 6px 4px` | 每行 295×44、`gap(SPACE_XS=4)` + `mb(2)` | 已对齐（295 = (594-4)/2） |
+| 行布局 | `repeat(2, minmax(0,1fr))`，`grid-auto-rows: 44px`，`gap: 6px 4px` | `grid_template_columns("repeat(2, minmax(0,1fr))")` + `gap_x(4)`/`gap_y(6)`，行高 44 | 已对齐（不再写死 295） |
 | 行内部 | `grid-template-columns: 28px 1fr`、`gap: 10`、`padding: 0 10px 0 8px` | 28px 图 + 文本列，`gap(10)`、`pl(8)`、`pr(10)` | 已对齐 |
 | 行名称 / 尺寸 | 12.5px / 600，下方 11px `--text-3` | 12.5px / `SEMIBOLD`，11px `TEXT_3` | 已对齐 |
 | 图片块 | 磁贴 48 / 行 28；`--corner-md` 8（行用 `--corner-sm` 6）；无图时 `white-a06` 底 + 类型色 | 同尺寸、同圆角、`WHITE_A06` 底；无 Explorer 图标时按扩展名上类型色（`FILE_*`） | 已对齐 |
@@ -132,7 +132,7 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 差异说明：
 
 1. **渐变层省略**：样式 API 没有线性渐变，用 `rgba(20,20,25,.88)` 单层压住面板；在深色底上两档 DPI 实测看不出差别。
-2. **磁贴/行宽写死**：`grid` 的多列 `1fr` 在 nsh-core 里没有等价物，`flex_wrap` 只能给固定宽度。145 / 295 是按内容宽 594 推出的，窗口宽度是契约固定的 620，所以成立；如果哪天允许改变展开宽度，这两处要跟着算。
+2. **网格宽度的返工**：先前判定「多列 `1fr` 不可用」是错的——`grid_template_columns` 接受完整模板串，`repeat(n, minmax(0, 1fr))` 直接生效，145 / 295 的写死宽度已删除。
 3. **扩展名分色**：Tauri 把名称拆成「主干 + 扩展名」两段，主干省略号、扩展名常显。NSH 名称是单个 `Text`，只能整体裁切；要复刻得先支持富文本段落，本轮不做。
 4. **清空确认态**：Tauri 变红底白字，NSH 用 `WARNING_SOFT` 文字提示，避免为一次二次确认再引入一个 danger 底色 token。
 
@@ -159,6 +159,77 @@ Tauri 的规则（`ClipboardHistoryPanel.css`）：`width: 7px`、track 透明�
 `App()` 启动时调用一次 `ui::scrollbar::install()`。实测：125% 下滑块 8px（7×1.25）、150% 下 10px，颜色实测 R≈85（叠加在 R≈23 的底上，与 28% 白一致）。截图 `round3/clipboard-125-scrollbar.png`、`round3/clipboard-150-scrollbar.png`。
 
 `mode` 取 `Always` 而不是 `Scrolling`：Tauri 的 webkit 滚动条只要溢出就一直画着，`Scrolling` 会在停止滚动后淡出，反而不像。
+
+### 翻译页逐项核对（2026-12-02）
+
+参考 `src/features/translation/TranslationPanel.css`。
+
+| 项 | Tauri | NSH | 状态 |
+|---|---|---|---|
+| 面板 | `flex: 1`、`padding: 14px 16px`、`gap: 12`、`--radius-lg` 10、`1px white-a09`、投影 `0 16px 32px rgba(0,0,0,.24)` | 同内边距/间距/圆角/描边，`theme::panel_shadow()` | 已对齐 |
+| 面板底 | 竖向渐变 `rgba(20,20,25,.88)` | `PAGE_SURFACE` 单层 | 已对齐（渐变层省略，同暂存页） |
+| 四行网格 | `grid-template-rows: auto minmax(64px,.9fr) minmax(72px,.9fr) auto` | 同串 | 已对齐 |
+| 方向段 | `.translation-segment` 26 高、`white-a08`/`white-a16` 边、`corner-md`、12px / 600 | `segment()` 同 | 已对齐（NSH 无 `<select>`，方向用三个段按钮） |
+| 输入区 | `min-height: 64px`、8% 白底、10% 白边、聚焦 `white-a18`、13px 输入、`line-height: 1.5` | 同，`focus_within` 换 `WHITE_A18` | 已对齐 |
+| 清空按钮 | 22×22，`top: 5px; right: 5px` | `absolute().top(5).right(5)`，22×22 | 已对齐 |
+| 结果区 | `min-height: 72px`、顶部 1px `white-a10` 发丝线、内部滚动、13px、`line-height: 1.55` | 同 | 已对齐 |
+| 空态 / 载入 | 居中 12px `--text-3`；载入为圆点转圈 | 12px `TEXT_3` + spinner | 已对齐 |
+| 底部按钮 | 28px 圆钮 `white-a08` → 悬停 `white-a16`；翻译按钮 28px、`--radius-pill`、`rgba(240,240,243,.92)` 底 + `#101013` 字 | `round_button()` 同；`PRIMARY_SOFT`/`ON_PRIMARY` | 已对齐 |
+| 复制反馈 | 复制后图标换对勾 | 同（`icons::CHECK`） | 已对齐 |
+| 错误 / 无 key 行 | 12px `#ff9aa9` | 12px `DANGER_TEXT` | 已对齐 |
+| 退出动画 | `translateY(6px)` + 淡出 180ms | 无 | **未对齐**：样式 API 没有离场过渡 |
+
+### 音乐页逐项核对（2026-12-02）
+
+参考 `MusicPlayerPanel.css`、`MusicProgress.css`、`MusicIdle.css`、`MusicEqualizer.css`。
+
+| 项 | Tauri | NSH | 状态 |
+|---|---|---|---|
+| 页容器 | 列、`gap: 12`、直接坐在岛上（无卡片） | `music_page` 列、`gap(12)`，左右内缩 12 | 已对齐 |
+| 歌曲头 | 默认 `gap: 16`、有歌词时 `gap: 12` 且头部不再拉伸 | 同条件 | 已对齐 |
+| 封面 | 112×112 → 有歌词 52、`radius-xl` 16（小态 12）、`linear-gradient(150deg,#2c2c33,#19191d)`、`0 10px 28px rgba(0,0,0,.45)` + `inset 0 0 0 1px white-a08`、暂停时 `scale(.94)` | 同尺寸/圆角/投影；底色 `ARTWORK_BG` 单色，暂停不缩放 | 已对齐（渐变与缩放见差异 1、2） |
+| 标题 / 艺人 / 来源 | 20px → 15px、14px → 13px、12px，均单行省略 | 同 | 已对齐 |
+| 均衡器 | 18×14、四根 3px 条 | 同，按音频峰值起伏 | 已对齐 |
+| 侧边按钮 | 28px 圆钮 `MIC` 打开设置 | `music_icon_button` | 已对齐 |
+| 进度条 | 整宽 4px、`white-a12` 轨 + `--text-2` 填充、拉开到 16px 命中条、拖动显示圆点、下方 11px 左右两行时间 | 同 | 已对齐（时间格式用 `mm:ss` / `-mm:ss`） |
+| 传输区 | 居中、`gap: 28`；上一首/下一首 40（禁用 `opacity .3`）、播放 48 | 同；随机/重复在左，音量 `− 百分比 +` 在右 | 已对齐（音量控件 Tauri 是滑块，NSH 无滑块） |
+| 空态 | 92px 唱片（三道 `radial-gradient` 纹路）+ 两行文字 + 一颗安静按钮，`gap: 24`、`padding: 0 12px` | 同尺寸/间距；唱片用同心圆描边代替三道渐变 | 已对齐（纹路见差异 3） |
+| 封面柔光 | `blur(22px)` 的封面副本作光晕 | 无 | **未对齐**：没有 `filter: blur` |
+| 歌词 | 滚动歌词、当前行高亮 | 已有（`lyrics_ui`），本轮未改动 | 见歌词行（进度表 9） |
+
+### 电量页逐项核对（2026-12-02）
+
+参考 `src/features/device-battery/PeripheralBatteryPanel.css`。
+
+| 项 | Tauri | NSH | 状态 |
+|---|---|---|---|
+| 面板 | 列、`gap: --space-md` 12、`padding: 16px 0 18px` | 同 | 已对齐 |
+| 头部 | 标题 14px / 700 + 11px 计数 + 28px 刷新圆钮 | 同（标题 14/700、计数 11、28px 圆钮） | 已对齐 |
+| 头部间距 | `justify-content: space-between`、`margin-bottom: 4px` | 同 | 已对齐 |
+| 列表 | 行间 `gap: 6px`、细滚动条 | `gap(6)`、全局滚动条主题 | 已对齐 |
+| 设备行 | `min-height: 52`、`gap: 10`、`padding: 8px 10px`、`radius-xl` 12、`white-a04` 底 + `inset 1px white-a06` | 同 | 已对齐 |
+| 设备图标 | 34×34、`radius-lg` 10、`white-a08` 底 | 同；按 kind 取鼠标/键盘/耳机/接收器/其它 | 已对齐 |
+| 电量条 | 4px、轨 `white-a10`、填充 `--text-1` | 同 | 已对齐 |
+| 颜色档位 | ≤15% `#ffb08a`、≤40% `#ffd479`、其余 `--text-1` | `BATTERY_LOW` / `BATTERY_MEDIUM_TONE` / `TEXT_1` | 已对齐 |
+| 空态 | 居中、13px / 650 标题 + 11px 说明 | 同 | 已对齐 |
+| 进场动画 | 逐行 `fade + translateY` | 无 | **未对齐**：样式 API 无进场过渡 |
+
+### 消息页逐项核对（2026-12-02）
+
+参考 `Messages.css`、`qq-notifications/QQNotifications.css`、`wechat/WeChatReminders.css`。
+
+| 项 | Tauri | NSH | 状态 |
+|---|---|---|---|
+| 页容器 | `.message-panel` 列、`padding: 0 2px` | `messages_page` 列、`px(2)` | 已对齐 |
+| 分段头 | `.qq-panel__header` `min-height: 46`、`padding-bottom: 12`、下沿 `1px rgba(255,255,255,.075)` | 46 高 + `pb(12)` + `WHITE_A09` 下沿 | 已对齐 |
+| 头部标题 | 图标 + 12.5px / 600 | 同（`MESSAGE_CIRCLE` 15px） | 已对齐 |
+| 头部动作 | 28×28 无底色，悬停 `white-a08` + 白字 | `header_button()` 同 | 已对齐 |
+| 动作按钮（微信） | `.message-action` 30 高、`padding: 5px 12px`、`white-a08` 底 + `white-a10` 边、圆角胶囊、12px | `message_action()` 同 | 已对齐 |
+| 通知行 | `.qq-panel__item` 13px / 600 标题 + 12px 正文、`padding: 13px 8px`、行间 `1px rgba(255,255,255,.055)`、悬停 `white-a035` | 同（悬停取 `WHITE_A04`） | 已对齐（悬停差 0.5 个色阶） |
+| 空态 | 36px 图标 + 12px 一行、`padding: 16`、居中 | 同 | 已对齐 |
+| 通知时间 | 行右侧 10px 等宽数字 | 无 | **未对齐**：`created_at` 是 WinRT 100ns 计数，取本地时间还要时区换算，本轮不做 |
+| 来源切换 | `.message-sources` 三个分段按钮（QQ / 微信 / 邮件），30 高、12px、选中 `white-a07` + 白字 | 微信与 QQ 上下并列，无切换段 | **未对齐**：NSH 只有两个来源且都能同时显示，加段按钮会与「一屏看全」冲突 |
+| 邮件 | 账户标签 + 列表 + 阅读页（`MailPanel.css` 等） | `mail_ui.rs` 只有连接与列表雏形 | **未移植** |
 
 ## 分页外壳
 
@@ -204,7 +275,8 @@ Tauri 的展开岛是「页头 + 单一页 panel」：`IslandPages.tsx` 里每�
 
 - **模糊与玻璃**：nsh-core 0.7.2 有 `backdrop_blur`，但宿主窗口目前不透明、也没有做 backdrop 采样，本轮只用渐变 + 投影模拟材质。真正的毛玻璃需要改窗口属性，属于行为改动，留到单独一轮。
 - **字体**：`FONT_UI` 已定义但还没全局应用，页面会在改造时逐块接上，避免一次性改变所有文案的换行。
-- **页点数量**：Tauri 默认 6 个（待办 / 音乐 / 剪贴板 / 暂存 / 翻译 / 电量），NSH 目前只有剪贴板 / 暂存 / 翻译三页，先按已有三页排布；补齐待办与电量页后再对齐。
+- **页点数量**：Tauri 默认 6 个（待办 / 音乐 / 剪贴板 / 暂存 / 翻译 / 电量），NSH 有 6 个（剪贴板 / 暂存 / 翻译 / 音乐 / 电量 / 消息）。多出的消息页点在 Tauri 里没有对应物，样式已逐项对齐 `.dot-button`，是唯一保留的结构差异。
+- **渐变与滤镜**：样式 API 没有线性渐变、`filter: blur` 与 `grayscale`，凡 Tauri 靠它们做材质的地方（面板底、封面光晕、缺失文件降饱和、唱片纹路）都用单色或描边近似，逐页表里已逐条注明。
 - **图标**：`icons.rs` 由 lucide 生成后带 `#[allow(dead_code)]`，未用到的图标会在对应页面接上后消失。
 
 ## 已撤销的「阻塞」：抓图工具造成的假象
@@ -308,7 +380,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File nsh/scripts/capture-window.p
 - 构建产物：`cargo build --manifest-path nsh/host/Cargo.toml`，运行 `nsh/host/target/debug/focusd-island-host.exe`。
 - 截图：`docs/assets/nsh-ui-parity/round1/` 下的 `x125-collapsed.png`、`x125-expanded.png`、`x150-collapsed.png`、`x150-expanded.png`，用 DPI-aware 的 `CopyFromScreen` 按 `NshWindow` 的物理矩形 1:1 抓取（`nsh/host/target/debug/focusd-island-host.exe`，抓前先退出已安装的 0.2.0 以避开单实例互斥，抓完恢复）。
 - DPI 说明：本机没有 100% 缩放的显示器，逻辑基准按 620×420 / 320×40 记录，不拍 100% 档。125% 档窗口 775×525 物理像素（= 620×420 逻辑），150% 档 930×630（= 620×420 逻辑），两者都是 DPI-aware 抓图，缩放已验证。
-- 逐屏与 Tauri 版并排比对：外壳三屏已用同一套方式确认（下表的实测值），其余页面尚未开始。
+- 逐屏与 Tauri 版并排比对：外壳三屏已用同一套方式确认（下表的实测值）。
+- 主题常量单测（2026-12-02）：`nsh/src/ui/theme.rs` 与 `nsh/src/ui/scrollbar.rs` 里的 `#[cfg(test)]` 模块把圆角、字号、扩展宽度、内边距、文本/按钮/电量色、面板投影与滚动条主题逐条钉在它们读自的 Tauri 样式表数值上，值一漂移测试就失败。运行：`cargo test --manifest-path nsh/Cargo.toml`（128 项通过）。
+- 翻译 / 音乐 / 电量 / 消息四屏本轮按源码逐项对齐，没有新增截图；视觉验收留到四屏之后的统一抓图（收起 / 展开 / 任一页，125%）。
 
 ### 窗口尺寸与 DPI 契约（实测）
 
