@@ -46,7 +46,7 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | # | 屏幕 | Tauri 参考 | NSH 落点 | 状态 |
 |---|---|---|---|---|
 | 1 | 收起胶囊 | `IslandCollapsedBar.tsx/.css` | `lib.rs::collapsed_island` | 外壳完成：38px 圆角胶囊、渐变、内嵌高光、9px 状态点带光晕、13px 摘要、计数、chevron 全部在位，右内边距 18（实测 18.0，两档 DPI 都成立） |
-| 2 | 展开外壳 | `IslandShell.css` | `lib.rs::expanded_island` | 外壳完成：30px 圆角卡片、顶部柔光、投影、14px 分区间距、10px 圆角页面容器。**遗留**：所有面板竖着堆，总高超出 420（见「真正遗留的布局问题」） |
+| 2 | 展开外壳 | `IslandShell.css`、`IslandPages.tsx` | `lib.rs::expanded_island` | 外壳完成：30px 圆角卡片、顶部柔光、投影、14px 分区间距，页面区固定高度 + 单一页 panel（见「分页外壳」） |
 | 3 | 页头（标题 / 页点 / 工具按钮） | `IslandHeader.tsx/.css` | `lib.rs::expanded_header` | 完成：单行 `relative` 行，标题与页点从左侧流式排布，工具按钮组 `absolute().left(462)` + `justify_end()` 右对齐，右内边距实测 20.0（两档 DPI） |
 | 4 | 剪贴板列表 | `ClipboardHistoryItemRow`、`ClipboardFilters` | `lib.rs::search_and_list` / `history_row` | 本轮完成：32px 搜索框（放大镜图标 + 清空按钮）、44px 行、30px 缩略图/图标、13px 单行预览、发丝分隔线、悬停淡底、26px 圆形复制与收藏按钮。未做：笔记、删除、全部/收藏筛选、面板头、复制成功回钩 |
 | 5 | 设置页 | `src/components/settings/` | `lib.rs` 设置区 | 待做 |
@@ -59,6 +59,26 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 12 | 文件暂存 | `IslandShelf*` | `file_shelf_ui.rs` | 待做 |
 | 13 | 截图工具 | `IslandScreenshot*` | `screenshot_ui.rs` / `screenshot_advanced_ui.rs` | 待做 |
 | 14 | 更新提示 | `IslandUpdater*` | `update_ui.rs` | 待做 |
+
+## 分页外壳
+
+Tauri 的展开岛是「页头 + 单一页 panel」：`IslandPages.tsx` 里每个页都是一条互斥的 `page === "…"` 条件，同一时刻只渲染一个；页点就是切页器。NSH 之前把所有面板竖着堆在卡片里，那个结构在 Tauri 里不存在。
+
+现在改成同一模型：`lib.rs` 里新增 `enum IslandPage { Clipboard, Shelf, Translation, Music, Battery, Messages }`，`expanded_island` 按 `page` 只渲染一个页，页头六个页点切页。原来平铺在卡片上的几块各归其位：
+
+| 原来平铺的块 | 现在 |
+|---|---|
+| 媒体 / 歌词 | `IslandPage::Music` |
+| 电量 | `IslandPage::Battery` |
+| 微信提醒 / QQ 通知 | `IslandPage::Messages` |
+| 剪贴板 | `IslandPage::Clipboard`（默认页） |
+
+**有意的差异**：
+
+- **页集合**：Tauri 的内置页是 `todo / music / clipboard / shelf / qq / battery / translation`，默认页是 `todo`。NSH 没有待办数据，不造待办功能，所以没有 `todo` 页，默认页是剪贴板。Tauri 的 `qq` 页在 NSH 叫 `Messages`（微信 + QQ 同页）。
+- **页点**：Tauri 的页点可拖动重排、可配置显示；NSH 现在固定六个，顺序即枚举顺序。`Messages` 在 Tauri 没有页点（从收起栏进），NSH 用强调色给它加了一个，否则这页无法从页头到达。
+- **高度固定**：Tauri 按页变高（`expandedHeight.ts` / `useSettingsPageHeight`），NSH 恒为 620×420。改高度属于窗口几何，不在本轮范围，这是目前有意的差异。
+- **AI 运行状态**：它不是 Tauri 的页，本轮先移出展开卡、代码保留但不再渲染（`ai_panel` 等标记为 parked），收起栏仍显示摘要。放哪儿待定：可选「并进消息页」「独立 AI 页（页头计数徽章点开）」「只在有新事件时提示」。**在定下来之前展开卡里没有它。**
 
 ## 本轮已落地
 
