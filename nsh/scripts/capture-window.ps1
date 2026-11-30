@@ -54,9 +54,9 @@ public class NshCapture {
 [void][NshCapture]::SetProcessDpiAwarenessContext([IntPtr](-4))
 
 $proc = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $proc) { throw "进程 $ProcessName 未运行" }
+if ($Keep -and -not $proc) { throw "进程 $ProcessName 未运行，-Keep 需要它已经在跑" }
 if (-not $Keep) {
-  $proc | Stop-Process -Force
+  if ($proc) { $proc | Stop-Process -Force }
   Start-Sleep -Milliseconds 600
   $exe = Join-Path $PSScriptRoot '..\host\target\debug\focusd-island-host.exe'
   Start-Process (Resolve-Path $exe)
