@@ -1364,7 +1364,13 @@ mod tests {
         let mut event = KeyEvent::default();
         event.key = key.to_string().into();
         event.code = code.to_string().into();
-        event.modifiers = nsh_core::keymap::Modifiers { ctrl, alt, shift, cmd };
+        event.modifiers = nsh_core::keymap::Modifiers {
+            ctrl,
+            alt,
+            shift,
+            cmd,
+            alt_graph: false,
+        };
         event
     }
 
