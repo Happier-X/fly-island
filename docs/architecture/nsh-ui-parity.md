@@ -48,7 +48,7 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 1 | 收起胶囊 | `IslandCollapsedBar.tsx/.css` | `lib.rs::collapsed_island` | 外壳完成：38px 圆角胶囊、渐变、内嵌高光、9px 状态点带光晕、13px 摘要、计数、chevron 全部在位，右内边距 18（实测 18.0，两档 DPI 都成立） |
 | 2 | 展开外壳 | `IslandShell.css`、`IslandPages.tsx` | `lib.rs::expanded_island` | 外壳完成：30px 圆角卡片、顶部柔光、投影、14px 分区间距，页面区固定高度 + 单一页 panel（见「分页外壳」） |
 | 3 | 页头（标题 / 页点 / 工具按钮） | `IslandHeader.tsx/.css` | `lib.rs::expanded_header` | 完成：单行 `relative` 行，标题与页点从左侧流式排布，工具按钮组 `absolute().left(462)` + `justify_end()` 右对齐，右内边距实测 20.0（两档 DPI） |
-| 4 | 剪贴板列表 | `ClipboardHistoryItemRow`、`ClipboardFilters` | `lib.rs::search_and_list` / `history_row` | 本轮完成：32px 搜索框（放大镜图标 + 清空按钮）、44px 行、30px 缩略图/图标、13px 单行预览、发丝分隔线、悬停淡底、26px 圆形复制与收藏按钮。未做：笔记、删除、全部/收藏筛选、面板头、复制成功回钩 |
+| 4 | 剪贴板列表 | `ClipboardHistoryItemRow`、`ClipboardFilters`、`ClipboardHistoryPanel.css` | `lib.rs::search_and_list` / `history_row` | 视觉对齐完成（见下方逐项表）；四项功能不做 |
 | 5 | 设置页 | `src/components/settings/` | `lib.rs` 设置区 | 待做 |
 | 6 | 消息（QQ / 微信 / 邮件） | `IslandMessages*`、`qq_ui.rs`、`mail_ui.rs` | 对应 `*_ui.rs` | 待做 |
 | 7 | 电量 | `IslandBattery*` | `lib.rs::battery_panel` | 待做 |
@@ -59,6 +59,37 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 12 | 文件暂存 | `IslandShelf*` | `file_shelf_ui.rs` | 待做 |
 | 13 | 截图工具 | `IslandScreenshot*` | `screenshot_ui.rs` / `screenshot_advanced_ui.rs` | 待做 |
 | 14 | 更新提示 | `IslandUpdater*` | `update_ui.rs` | 待做 |
+
+### 剪贴板页逐项核对（2026-11-30）
+
+参考 `ClipboardFilters.css`、`ClipboardHistoryItemRow.css`、`ClipboardHistoryPanel.css`。截图：`round3/clipboard-125.png`、`round3/clipboard-150.png`。
+
+| 项 | Tauri | NSH 现状 | 结论 |
+|---|---|---|---|
+| 页内边距 | `.clipboard-panel` `padding: 16px 0 18px` | `pt(PANEL_PADDING=16)` / `pb(18)` | 已对齐 |
+| 页内间距 | `grid` `gap: var(--space-lg)` = 10 | `gap(SPACE_LG=10)` | 已对齐 |
+| 搜索框尺寸 | `min-height: 32`，`padding: 0 9px` | `h(32)`，`px(9)` | 已对齐 |
+| 搜索框底色/圆角 | `--color-white-a06`，`--corner-sm` = 6 | `WHITE_A06`，`CORNER_SM=6` | 本轮修正（原用 8px `CARD_RADIUS`） |
+| 搜索框边框 | `1px solid transparent`，聚焦时 `--color-focus-ring-soft` | 同：透明 1px + `focus_within` 换 `FOCUS_RING_SOFT` | 本轮补齐（原来没有边框，聚焦无反馈） |
+| 搜索图标 | 列宽 18px，图标 `15 / stroke 2.2` | 18px 列内 15px 图标 | 本轮修正（原 14px 无列宽） |
+| 清空按钮 | `24×24`，图标 14 `stroke 2.4` | `24×24`，图标 14 | 已对齐 |
+| 输入文字 | 13px / 600，placeholder `--text-placeholder` | `BODY_SIZE=13` / `SEMIBOLD` / `TEXT_PLACEHOLDER` | 本轮补字重 |
+| 行高 | `height: 44` | `h(44)` | 已对齐 |
+| 行内边距 | `padding: 6px 8px` | `px(SPACE_MD=8)`，垂直由 44 高 + 居中决定 | 已对齐（等效） |
+| 行分隔 | `border-bottom: 1px --color-white-a08` | `border_b(1)` + `WHITE_A08` | 已对齐 |
+| 行间距 | `.clipboard-list` `gap: var(--space-sm)` = 6 | `gap(SPACE_SM=6)` | 本轮补齐（原来首尾相接） |
+| 行悬停 | `background: --color-white-a04`，`150ms ease` | `hover` → `WHITE_A04`，`150ms` | 已对齐 |
+| 缩略图 | `30×30`，`--corner-xs` = 4，底 `white-a04` | `30×30`，`CORNER_XS=4`，`WHITE_A04` | 本轮修正圆角（原 6px） |
+| 文本图标 | `30×30` 居中，14px `--text-2` | 同 | 已对齐 |
+| 预览文案 | 13px / 500 / 行高 1.32 / 单行裁切 | 13px / `MEDIUM` / `truncate()` | 已对齐（行高按 44px 行内居中，视觉等效） |
+| 操作按钮 | `26×26`、pill、`--text-3`；悬停白字 + `white-a16` | 同；静止态 `opacity 0`、`group_hover` 显示 | 已对齐 |
+| 列表滚动条 | 7px、thumb `rgba(248,246,240,.28)` | 用 `scroll()` 默认滚动条 | **未对齐**：nsh-core 0.7.2 不给 `scroll()` 定制 scrollbar 样式 |
+| 空态 | `.clipboard-empty` 118 高居中、13px / 600 / `--text-3` | `clipboard_empty()`：118 高、13 / `SEMIBOLD` / `muted` | 本轮修正（原 12px、`py(36)`、`faint`） |
+| 无结果态 | 与空态同壳，文案不同 | 同壳 | 已对齐 |
+| 全部/收藏筛选 | `.clipboard-segments` 两段 + 2px 下划线 | 无 | **未做**：功能在本轮禁区（不做筛选） |
+| 面板头（条数 / 收藏数 / 快捷键 / 清空） | `ClipboardPanelHeader` | 无 | **未做**：同上 |
+| 笔记、删除、复制回钩 | 行内编辑 + 二次确认 + 760ms 动效 | 无 | **未做**：四项功能不做 |
+| 聚焦描边 | `outline: 2px --color-focus-ring` 于各行内控件 | 无（键盘导航未做） | **未对齐**：键盘焦点环随键盘导航一起排期 |
 
 ## 分页外壳
 
