@@ -12,7 +12,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use nsh_core::prelude::*;
+use nsh_core::{prelude::*, Color, LineHeight};
 
 use crate::lyrics::{
     line_index_at, load_song_offsets, parse_lrc, playback_position, save_song_offsets, track_key,
@@ -269,14 +269,6 @@ fn detail_hint(lyrics: LyricsState, media: Signal<Option<MediaState>>) -> String
     t!("island.lyrics_none_hint")
 }
 
-fn cache_note(answer: &LyricsResponse) -> Option<String> {
-    match answer.cache {
-        CacheState::Rejected => Some(t!("island.lyrics_cache_stale")),
-        CacheState::Expired => Some(t!("island.lyrics_cache_expired")),
-        CacheState::Failed => Some(t!("island.lyrics_cache_failed")),
-        CacheState::NotUsed | CacheState::Miss | CacheState::Hit => None,
-    }
-}
 
 fn set_offset(lyrics: LyricsState, media: Signal<Option<MediaState>>, delta: i64) {
     let Some(state) = media.get_untracked() else {
@@ -312,132 +304,139 @@ fn small_button(label: impl Into<String> + 'static, dark: Signal<bool>, press: i
 
 /// The expanded page's lyrics: source and cache state, the line before, the line being sung,
 /// its translation (else the next line), and this song's offset buttons.
+/// `LyricsView.css`: three centred lines — the one being sung at 18px, its neighbours at 13px and
+/// soft — filling the music page's lyrics area, with this song's offset at the right.
 pub fn panel(lyrics: LyricsState, media: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
     view()
-        .flex_col()
-        .gap(px(2.0))
-        .px(px(14.0))
-        .pb(px(4.0))
-        .child(
+        .relative()
+        .w_full()
+        .min_w(px(0.0))
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .child(when(move || !lyrics.lines.get().is_empty(), move || lyric_rows(lyrics, media, dark)))
+        .child(when(move || lyrics.lines.get().is_empty(), move || {
             view()
-                .flex_row()
+                .flex_col()
                 .items_center()
-                .gap(px(6.0))
+                .gap(px(3.0))
+                .py(px(8.0))
                 .child(
-                    text(move || t!("island.lyrics"))
-                        .text_size(px(12.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || palette(dark.get()).fg),
+                    text(move || status_hint(lyrics, media))
+                        .text_size(px(13.0))
+                        .text_color(move || palette(dark.get()).muted),
                 )
                 .child(
-                    text(move || lyrics.response.get().and_then(|answer| answer.lyrics).map(|lyrics| lyrics.source).unwrap_or(""))
-                        .text_size(px(9.0))
+                    text(move || detail_hint(lyrics, media))
+                        .truncate()
+                        .text_size(px(11.0))
                         .text_color(move || palette(dark.get()).faint),
                 )
-                .child(
-                    text(move || lyrics.response.get().and_then(|answer| cache_note(&answer)).unwrap_or_default())
-                        .text_size(px(9.0))
-                        .text_color(move || palette(dark.get()).warning),
-                )
-                .child(view().flex_1())
-                .child(when(move || !lyrics.lines.get().is_empty(), move || {
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(4.0))
-                        .child(small_button("−0.5s", dark, move || set_offset(lyrics, media, -SONG_OFFSET_STEP_MS)))
-                        .child(
-                            text(move || {
-                                let offset = media
-                                    .get()
-                                    .as_ref()
-                                    .map_or(0, |state| current_offset(&lyrics, state));
-                                format!("{:+.1}s", offset as f32 / 1000.0)
-                            })
-                            .text_size(px(9.0))
-                            .text_color(move || palette(dark.get()).muted),
-                        )
-                        .child(small_button("+0.5s", dark, move || set_offset(lyrics, media, SONG_OFFSET_STEP_MS)))
-                        .child(small_button("↺", dark, move || set_offset(lyrics, media, i64::MIN)))
+                .child(when(move || !lyrics.loading.get(), move || {
+                    small_button(t!("island.lyrics_retry"), dark, move || retry(lyrics))
                 }))
-                .child(when(move || lyrics.loading.get(), move || {
-                    text("…").text_size(px(10.0)).text_color(move || palette(dark.get()).faint)
-                })),
-        )
-        .child(when(move || !lyrics.lines.get().is_empty(), move || lyric_rows(lyrics, media, dark)))
-        .child(when(
-            move || lyrics.lines.get().is_empty(),
-            move || {
-                view()
-                    .flex_col()
-                    .gap(px(2.0))
-                    .py(px(6.0))
-                    .child(
-                        text(move || status_hint(lyrics, media))
-                            .text_size(px(12.0))
-                            .text_color(move || palette(dark.get()).muted),
-                    )
-                    .child(
-                        text(move || detail_hint(lyrics, media))
-                            .truncate()
-                            .text_size(px(9.5))
-                            .text_color(move || palette(dark.get()).faint),
-                    )
-                    .child(when(move || !lyrics.loading.get(), move || {
-                        small_button(t!("island.lyrics_retry"), dark, move || retry(lyrics))
-                    }))
-            },
-        ))
+        }))
+        // `.lyrics-offset`: −0.5s / the offset / +0.5s / reset, beside the lines.
+        .child(when(move || !lyrics.lines.get().is_empty(), move || {
+            view()
+                .absolute()
+                .right(px(0.0))
+                .top(px(-4.0))
+                .flex_row()
+                .items_center()
+                .gap(px(2.0))
+                .p(px(2.0))
+                .rounded_full()
+                .bg(Color::rgba(30, 30, 34, 235))
+                .border(px(1.0))
+                .border_color(theme::WHITE_A08)
+                .text_size(px(11.0))
+                .text_color(theme::TEXT_2)
+                .child(small_button("−0.5s", dark, move || set_offset(lyrics, media, -SONG_OFFSET_STEP_MS)))
+                .child(
+                    text(move || {
+                        let offset = media
+                            .get()
+                            .as_ref()
+                            .map_or(0, |state| current_offset(&lyrics, state));
+                        format!("{:+.1}s", offset as f32 / 1000.0)
+                    })
+                    .text_size(px(11.0))
+                    .text_color(theme::TEXT_2),
+                )
+                .child(small_button("+0.5s", dark, move || set_offset(lyrics, media, SONG_OFFSET_STEP_MS)))
+                .child(small_button("↺", dark, move || set_offset(lyrics, media, i64::MIN)))
+        }))
 }
 
 fn lyric_rows(lyrics: LyricsState, media: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
     view()
         .flex_col()
-        .gap(px(1.0))
+        .w_full()
+        .items_center()
+        .gap(px(5.0))
+        .px(px(60.0))
         .child(
-            text(move || {
-                let Some(state) = media.get() else { return String::new() };
-                let (lines, index) = line_at(&lyrics, &state);
-                if index > 0 {
-                    lines.get(index as usize - 1).map(|line| line.text.clone()).unwrap_or_default()
-                } else {
-                    String::new()
-                }
-            })
-            .truncate()
-            .h(px(16.0))
-            .text_size(px(10.5))
-            .text_color(move || palette(dark.get()).faint),
+            text(move || previous_line(&lyrics, media))
+                .truncate()
+                .h(px(18.0))
+                .text_size(px(13.0))
+                .line_height(LineHeight::Multiple(1.35))
+                .text_color(move || palette(dark.get()).faint),
         )
         .child(
-            text(move || {
-                let Some(state) = media.get() else { return String::new() };
-                let (lines, index) = line_at(&lyrics, &state);
-                lines
-                    .get(index as usize)
-                    .map(|line| line.text.clone())
-                    .filter(|text| !text.is_empty())
-                    .unwrap_or_else(|| "♪".to_string())
-            })
-            .truncate()
-            .h(px(22.0))
-            .text_size(px(13.5))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(move || palette(dark.get()).fg),
+            text(move || current_line(&lyrics, media))
+                .truncate()
+                .h(px(25.0))
+                .text_size(px(18.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(LineHeight::Multiple(1.35))
+                .text_color(move || palette(dark.get()).fg),
         )
         .child(
-            text(move || {
-                let Some(state) = media.get() else { return String::new() };
-                let (lines, index) = line_at(&lyrics, &state);
-                let Some(line) = lines.get(index as usize) else { return String::new() };
-                if let Some(translation) = line.translation.as_deref().filter(|text| !text.is_empty()) {
-                    return translation.to_string();
-                }
-                lines.get(index as usize + 1).map(|next| next.text.clone()).unwrap_or_default()
-            })
-            .truncate()
-            .h(px(16.0))
-            .text_size(px(10.5))
-            .text_color(move || palette(dark.get()).muted),
+            text(move || next_line(&lyrics, media))
+                .truncate()
+                .h(px(18.0))
+                .text_size(px(13.0))
+                .line_height(LineHeight::Multiple(1.35))
+                .text_color(move || theme::TEXT_2),
         )
+}
+
+/// The line before the sung one; stays empty at the top of a song so the rows never move.
+fn previous_line(lyrics: &LyricsState, media: Signal<Option<MediaState>>) -> String {
+    let Some(state) = media.get() else { return String::new() };
+    let (lines, index) = line_at(lyrics, &state);
+    if index == 0 {
+        return String::new();
+    }
+    lines
+        .get(index as usize - 1)
+        .map(|line| line.text.clone())
+        .unwrap_or_default()
+}
+
+/// The line being sung, a note when the lyric has a gap there.
+fn current_line(lyrics: &LyricsState, media: Signal<Option<MediaState>>) -> String {
+    let Some(state) = media.get() else { return String::new() };
+    let (lines, index) = line_at(lyrics, &state);
+    lines
+        .get(index as usize)
+        .map(|line| line.text.clone())
+        .filter(|text| !text.is_empty())
+        .unwrap_or_else(|| "♪".to_string())
+}
+
+/// Under the sung line: its translation when there is one, otherwise the line that follows.
+fn next_line(lyrics: &LyricsState, media: Signal<Option<MediaState>>) -> String {
+    let Some(state) = media.get() else { return String::new() };
+    let (lines, index) = line_at(lyrics, &state);
+    let Some(line) = lines.get(index as usize) else { return String::new() };
+    if let Some(translation) = line.translation.as_deref().filter(|text| !text.is_empty()) {
+        return translation.to_string();
+    }
+    lines
+        .get(index as usize + 1)
+        .map(|next| next.text.clone())
+        .unwrap_or_default()
 }

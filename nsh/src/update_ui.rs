@@ -2,9 +2,9 @@
 
 use std::{sync::Mutex, time::Duration};
 
-use nsh_core::{prelude::*, Color};
+use nsh_core::prelude::*;
 
-use crate::{palette, update};
+use crate::update;
 
 #[derive(Clone, Copy)]
 pub struct UpdateState {
@@ -42,12 +42,12 @@ pub fn start(endpoint: String, auto_check: bool) -> UpdateState {
             state.busy.set(false);
             match event {
                 Event::Check(Ok(Some(available))) => {
-                    state.status.set(format!("发现新版本 {}", available.version));
+                    state.status.set(t!("island.update_found", version = available.version));
                     state.available.set(Some(available));
                     state.error.set(String::new());
                 }
                 Event::Check(Ok(None)) => {
-                    state.status.set("已是最新版本".to_string());
+                    state.status.set(t!("island.update_latest"));
                     state.available.set(None);
                     state.error.set(String::new());
                 }
@@ -55,7 +55,7 @@ pub fn start(endpoint: String, auto_check: bool) -> UpdateState {
                     state.error.set(error);
                 }
                 Event::Install(Ok(())) => {
-                    state.status.set("更新已应用，正在重启".to_string());
+                    state.status.set(t!("island.update_applied"));
                     state.error.set(String::new());
                     if std::env::var_os("NSH_UPDATE_TARGET_DIR").is_none() {
                         std::process::exit(0);
@@ -73,11 +73,11 @@ pub fn check_now(state: UpdateState) {
     }
     let endpoint = state.endpoint.get_untracked();
     if endpoint.trim().is_empty() {
-        state.status.set("未配置更新地址".to_string());
+        state.status.set(t!("island.update_no_endpoint"));
         return;
     }
     state.busy.set(true);
-    state.status.set("正在检查更新…".to_string());
+    state.status.set(t!("island.update_checking"));
     state.error.set(String::new());
     std::thread::spawn(move || {
         let result = update::check(&endpoint);
@@ -95,7 +95,7 @@ pub fn install_now(state: UpdateState) {
         return;
     }
     state.busy.set(true);
-    state.status.set("正在下载并校验更新…".to_string());
+    state.status.set(t!("island.update_downloading"));
     state.error.set(String::new());
     std::thread::spawn(move || {
         let result = (|| {
@@ -112,17 +112,8 @@ pub fn install_now(state: UpdateState) {
 
 pub fn signature_note(available: &update::Available) -> String {
     match &available.signature {
-        Some(_) => "清单含签名字段，但当前未配置公钥，签名未验证".to_string(),
-        None => "未签名包：只校验 SHA-256；Windows SmartScreen 可能提示".to_string(),
+        Some(_) => t!("island.update_signed_note"),
+        None => t!("island.update_unsigned_note"),
     }
 }
 
-pub fn status_color(state: UpdateState, dark: Signal<bool>) -> Color {
-    if !state.error.get().is_empty() {
-        palette(dark.get()).warning
-    } else if state.busy.get() {
-        palette(dark.get()).muted
-    } else {
-        palette(dark.get()).accent
-    }
-}

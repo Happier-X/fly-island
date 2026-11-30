@@ -232,6 +232,7 @@ pub fn App() -> impl IntoElement {
     ui::scrollbar::install();
     let expanded = signal(false);
     let settings_open = signal(false);
+    let settings_page = signal(SettingsPage::General);
     let query = signal(String::new());
     let saved = preferences::load();
     let dark = signal(saved.dark);
@@ -547,7 +548,7 @@ pub fn App() -> impl IntoElement {
         .child(when(move || !expanded.get(), move || {
             collapsed_island(expanded, shelf, shelf_show_count, items, dark, ai_state, media_state, lyrics)
         }))
-        .child(settings_window(settings_open, settings_state, items, media_state))
+        .child(settings_window(settings_open, settings_state, items, media_state, settings_page))
         .child(translation_ui::translation_window(translation, translation_settings, settings_open, dark))
         .child(when(move || launcher.open.get(), move || launcher_ui::launcher_window(launcher, launcher_settings, dark)))
 }
@@ -2344,11 +2345,59 @@ fn history_row(item: ReadSignal<ClipItem>, items: Signal<Vec<ClipItem>>) -> impl
                 .child(widgets::icon(icons::STAR, 14.0))
         }))
 }
+/// The pages of the settings window, in sidebar order (`categories.ts`); About last, on its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SettingsPage {
+    General,
+    Appearance,
+    Music,
+    Translation,
+    Clipboard,
+    Screenshot,
+    Launcher,
+    Messages,
+    Notifications,
+    About,
+}
+
+impl SettingsPage {
+    fn icon(self) -> &'static str {
+        match self {
+            SettingsPage::General => crate::ui::icons::SETTINGS,
+            SettingsPage::Appearance => crate::ui::icons::SUN,
+            SettingsPage::Music => crate::ui::icons::MUSIC,
+            SettingsPage::Translation => crate::ui::icons::LANGUAGES,
+            SettingsPage::Clipboard => crate::ui::icons::CLIPBOARD,
+            SettingsPage::Screenshot => crate::ui::icons::IMAGE,
+            SettingsPage::Launcher => crate::ui::icons::SEARCH,
+            SettingsPage::Messages => crate::ui::icons::MESSAGE_CIRCLE,
+            SettingsPage::Notifications => crate::ui::icons::BELL,
+            SettingsPage::About => crate::ui::icons::INFO,
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            SettingsPage::General => t!("island.general"),
+            SettingsPage::Appearance => t!("island.theme"),
+            SettingsPage::Music => t!("island.music"),
+            SettingsPage::Translation => t!("island.translation_title"),
+            SettingsPage::Clipboard => t!("island.clipboard"),
+            SettingsPage::Screenshot => t!("island.screenshot"),
+            SettingsPage::Launcher => t!("island.launcher_title"),
+            SettingsPage::Messages => t!("island.messages"),
+            SettingsPage::Notifications => t!("island.ai"),
+            SettingsPage::About => t!("island.update_title"),
+        }
+    }
+}
+
 fn settings_window(
     open: Signal<bool>,
     state: SettingsState,
     items: Signal<Vec<ClipItem>>,
     media_state: Signal<Option<MediaState>>,
+    page: Signal<SettingsPage>,
 ) -> impl IntoElement {
     nsh_core::element::desktop::window()
         .id("settings")
@@ -2357,7 +2406,7 @@ fn settings_window(
         .default_size(size(px(520.0), px(820.0)))
         .open(open)
         .on_open_change(move |event| open.set(event.open))
-        .content(move || settings_content(open, state, items, media_state))
+        .content(move || settings_content(open, state, items, media_state, page))
 }
 
 fn settings_content(
@@ -2365,207 +2414,349 @@ fn settings_content(
     state: SettingsState,
     items: Signal<Vec<ClipItem>>,
     media_state: Signal<Option<MediaState>>,
-   ) -> impl IntoElement {
-    scroll()
-        .flex_1()
+    page: Signal<SettingsPage>,
+) -> impl IntoElement {
+    // `SettingsWindow.css`: a page list on the left, one page at a time on the right, the page
+    // stopping at 600px so a row still reads as a label and its control.
+    view()
+        .flex_row()
+        .w_full()
+        .h_full()
+        .min_h(px(0.0))
         .bg(move || palette(state.dark.get()).bg)
+        .text_color(move || palette(state.dark.get()).fg)
+        .child(settings_sidebar(state, page))
         .child(
+            view().flex_1().min_w(px(0.0)).min_h(px(0.0)).child(
+                scroll().flex_1().child(
+                    view()
+                        .flex_col()
+                        .gap(px(theme::SPACE_LG * 2.0))
+                        .pt(px(14.0))
+                        .px(px(20.0))
+                        .pb(px(20.0))
+                        .max_w(px(theme::SETTINGS_PAGE_WIDTH))
+                        .child(settings_page_body(open, state, items, media_state, page)),
+                ),
+            ),
+        )
+}
+
+/// The one page `page` names. Each page keeps the section headings the island already used; this
+/// only decides which sections belong together.
+fn settings_page_body(
+    open: Signal<bool>,
+    state: SettingsState,
+    items: Signal<Vec<ClipItem>>,
+    media_state: Signal<Option<MediaState>>,
+    page: Signal<SettingsPage>,
+) -> impl IntoElement {
+    let dark = state.dark;
+    view()
+        .flex_col()
+        .gap(px(theme::SPACE_MD))
+        .w_full()
+        .child(when(move || page.get() == SettingsPage::General, move || {
             view()
                 .flex_col()
-                .gap(px(14.0))
-                .p(px(20.0))
-                .text_color(move || palette(state.dark.get()).fg)
-                .child(
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.general"), state))
+                .child(section_label(move || t!("island.language"), state))
+                .child(locale_row(state))
+                .child(toggle_row(move || t!("island.shelf_show_count"), state.shelf_show_count, state))
+        }))
+        .child(when(move || page.get() == SettingsPage::Appearance, move || {
             view()
-                .flex_row()
-                .items_center()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.theme"), state))
                 .child(
-                    text(move || t!("island.settings"))
-                        .flex_1()
-                        .text_size(px(18.0))
-                        .font_weight(FontWeight::SEMIBOLD),
+                    view()
+                        .flex_row()
+                        .gap(px(8.0))
+                        .child(pill(
+                            move || t!("island.dark"),
+                            Rc::new(move || state.dark.get()),
+                            move || {
+                                state.dark.set(true);
+                                save_settings(state);
+                            },
+                            dark,
+                        ))
+                        .child(pill(
+                            move || t!("island.light"),
+                            Rc::new(move || !state.dark.get()),
+                            move || {
+                                state.dark.set(false);
+                                save_settings(state);
+                            },
+                            dark,
+                        )),
+                )
+        }))
+        .child(when(move || page.get() == SettingsPage::Clipboard, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.clipboard"), state))
+                .child(toggle_row(move || t!("island.clipboard_enabled"), state.clipboard_enabled, state))
+                .child(toggle_row(move || t!("island.capture_images"), state.capture_images, state))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            text(move || t!("island.max_items"))
+                                .flex_1()
+                                .text_size(px(13.0))
+                                .text_color(move || palette(state.dark.get()).muted),
+                        )
+                        .child(max_pill(10, state, dark))
+                        .child(max_pill(20, state, dark))
+                        .child(max_pill(30, state, dark))
+                        .child(max_pill(50, state, dark)),
                 )
                 .child(
-                    text("✕")
-                        .text_size(px(16.0))
-                        .text_color(move || palette(state.dark.get()).muted)
-                        .on_press(move || open.set(false)),
+                    view().flex_row().gap(px(8.0)).child(pill(
+                        move || t!("island.clear"),
+                        Rc::new(|| false),
+                        move || clipboard::clear(items),
+                        dark,
+                    )),
+                )
+                .child(shelf_settings(state, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Music, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.music"), state))
+                .child(music_sources_section(state, media_state))
+                .child(section_label(move || t!("island.lyrics"), state))
+                .child(lyrics_folder_row(state))
+                .child(toggle_row(move || t!("island.lyrics_online"), state.lyrics.online, state))
+                .child(toggle_row(move || t!("island.lyrics_chinese"), state.lyrics.chinese, state))
+        }))
+        .child(when(move || page.get() == SettingsPage::Translation, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.translation_title"), state))
+                .child(translation_ui::settings_section(state.translation, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Launcher, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.launcher_title"), state))
+                .child(launcher_ui::settings_section(state.launcher, state.translation.shortcut, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Screenshot, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.screenshot"), state))
+                .child(screenshot_ui::settings_section(state.screenshot, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Messages, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.messages"), state))
+                .child(qq_toggle_row(state))
+                .child(wechat_toggle_row(state))
+                .child(mail_ui::settings_section(state.mail, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Notifications, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.ai"), state))
+                .child(toggle_row(move || t!("island.ai_enabled"), state.ai.enabled, state))
+                .child(toggle_row(move || t!("island.notify_done"), state.ai.kinds[0], state))
+                .child(toggle_row(move || t!("island.notify_question"), state.ai.kinds[1], state))
+                .child(toggle_row(move || t!("island.notify_scheduled"), state.ai.kinds[2], state))
+                .child(toggle_row(move || t!("island.notify_error"), state.ai.kinds[3], state))
+                .child(toggle_row(move || t!("island.sound"), state.sound_enabled, state))
+                .child(
+                    text(move || ai_source_label(state))
+                        .text_size(px(10.0))
+                        .text_color(move || palette(state.dark.get()).faint),
+                )
+        }))
+        .child(when(move || page.get() == SettingsPage::About, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.update_title"), state))
+                .child(update_settings(state, dark))
+                .child(
+                    text(move || t!("island.about", version = "0.1.0"))
+                        .text_size(px(11.0))
+                        .text_color(move || palette(state.dark.get()).faint),
+                )
+                .child(
+                    view().flex_row().gap(px(8.0)).child(pill(
+                        move || t!("island.close"),
+                        Rc::new(|| false),
+                        move || open.set(false),
+                        dark,
+                    )),
+                )
+        }))
+}
+
+fn page_title(label: impl Fn() -> String + 'static, state: SettingsState) -> impl IntoElement {
+    text(label)
+        .flex_1()
+        .text_size(px(18.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(move || palette(state.dark.get()).fg)
+}
+
+fn locale_row(state: SettingsState) -> impl IntoElement {
+    view()
+        .flex_row()
+        .gap(px(8.0))
+        .child(pill(
+            move || "中文".to_string(),
+            Rc::new(move || locale().as_str().starts_with("zh")),
+            move || {
+                if let Some(tag) = nsh_core::platform::Locale::parse("zh-CN") {
+                    nsh_core::i18n::set_locale(Some(tag));
+                }
+                save_settings(state);
+            },
+            state.dark,
+        ))
+        .child(pill(
+            move || "English".to_string(),
+            Rc::new(move || !locale().as_str().starts_with("zh")),
+            move || {
+                if let Some(tag) = nsh_core::platform::Locale::parse("en") {
+                    nsh_core::i18n::set_locale(Some(tag));
+                }
+                save_settings(state);
+            },
+            state.dark,
+        ))
+}
+
+/// `SettingsSidebar.css`: 30px rows, icon and name, the open one tinted with the accent and
+/// marked by a 3px bar on its left edge; groups sit apart by a gap rather than headings.
+fn settings_sidebar(state: SettingsState, page: Signal<SettingsPage>) -> impl IntoElement {
+    let rows = |entries: &'static [SettingsPage]| {
+        view()
+            .flex_col()
+            .gap(px(1.0))
+            .children(entries.iter().map(|entry| settings_sidebar_item(state, page, *entry)))
+    };
+    view()
+        .w(px(theme::SIDEBAR_WIDTH))
+        .flex_shrink(0.0)
+        .flex_col()
+        .gap(px(10.0))
+        .pt(px(12.0))
+        .px(px(8.0))
+        .pb(px(8.0))
+        .bg(move || {
+            if state.dark.get() {
+                Color::rgba(0x11, 0x13, 0x17, 255)
+            } else {
+                Color::rgba(0xef, 0xee, 0xeb, 255)
+            }
+        })
+        .border_r(px(1.0))
+        .border_color(move || {
+            if state.dark.get() {
+                theme::WHITE_A08
+            } else {
+                Color::rgba(0, 0, 0, 0x14)
+            }
+        })
+        .child(
+            scroll()
+                .flex_1()
+                .min_h(px(0.0))
+                .child(
+                    view()
+                        .flex_col()
+                        .gap(px(10.0))
+                        .child(rows(&[
+                            SettingsPage::General,
+                            SettingsPage::Appearance,
+                        ]))
+                        .child(rows(&[
+                            SettingsPage::Music,
+                            SettingsPage::Translation,
+                            SettingsPage::Clipboard,
+                            SettingsPage::Screenshot,
+                            SettingsPage::Launcher,
+                            SettingsPage::Messages,
+                            SettingsPage::Notifications,
+                        ]))
+                        .child(rows(&[SettingsPage::About])),
                 ),
         )
-        .child(section_label(move || t!("island.theme"), state))
+}
+
+fn settings_sidebar_item(
+    _state: SettingsState,
+    page: Signal<SettingsPage>,
+    entry: SettingsPage,
+) -> impl IntoElement {
+    let active = move || page.get() == entry;
+    view()
+        .relative()
+        .w_full()
+        .h(px(theme::SIDEBAR_ROW_HEIGHT))
+        .flex_row()
+        .items_center()
+        .gap(px(9.0))
+        .px(px(10.0))
+        .rounded(px(theme::CORNER_MD))
+        .text_size(px(13.0))
+        .transition_colors()
+        .duration(140.0)
+        .text_color(move || {
+            if active() {
+                Color::rgba(255, 255, 255, 255)
+            } else {
+                theme::TEXT_2
+            }
+        })
+        .bg(move || {
+            if active() {
+                Color::rgba(116, 214, 255, 36)
+            } else {
+                Color::rgba(0, 0, 0, 0)
+            }
+        })
+        .hover(move |s| {
+            if active() {
+                s
+            } else {
+                s.bg(theme::WHITE_A06).text_color(white())
+            }
+        })
+        .on_press(move || page.set(entry))
         .child(
+            view().w(px(16.0)).h(px(16.0)).items_center().justify_center().child(
+                crate::ui::widgets::icon(entry.icon(), 16.0),
+            ),
+        )
+        .child(text(entry.label()).flex_1().truncate())
+        .child(when(active, move || {
             view()
-                .flex_row()
-                .gap(px(8.0))
-                .child(pill(
-                    move || t!("island.dark"),
-                    Rc::new(move || state.dark.get()),
-                    move || {
-                        state.dark.set(true);
-                        save_settings(state);
-                    },
-                    state.dark,
-                ))
-                .child(pill(
-                    move || t!("island.light"),
-                    Rc::new(move || !state.dark.get()),
-                    move || {
-                        state.dark.set(false);
-                        save_settings(state);
-                    },
-                    state.dark,
-                )),
-        )
-        .child(section_label(move || t!("island.language"), state))
-        .child(
-            view()
-                .flex_row()
-                .gap(px(8.0))
-                .child(pill(
-                    move || "中文".to_string(),
-                    Rc::new(move || locale().as_str().starts_with("zh")),
-                    move || {
-                        if let Some(tag) = nsh_core::platform::Locale::parse("zh-CN") {
-                            nsh_core::i18n::set_locale(Some(tag));
-                        }
-                        save_settings(state);
-                    },
-                    state.dark,
-                ))
-                .child(pill(
-                    move || "English".to_string(),
-                    Rc::new(move || !locale().as_str().starts_with("zh")),
-                    move || {
-                        if let Some(tag) = nsh_core::platform::Locale::parse("en") {
-                            nsh_core::i18n::set_locale(Some(tag));
-                        }
-                        save_settings(state);
-                    },
-                    state.dark,
-                )),
-        )
-        .child(section_label(move || t!("island.messages"), state))
-        .child(qq_toggle_row(state))
-        .child(mail_ui::settings_section(state.mail, state.dark))
-        .child(section_label(move || t!("island.clipboard"), state))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    text(move || t!("island.clipboard_enabled"))
-                        .flex_1()
-                        .text_size(px(13.0))
-                        .text_color(move || palette(state.dark.get()).muted),
-                )
-                .child(pill(
-                    move || t!("island.on"),
-                    Rc::new(move || state.clipboard_enabled.get()),
-                    move || {
-                        state.clipboard_enabled.set(true);
-                        save_settings(state);
-                    },
-                    state.dark,
-                ))
-                .child(pill(
-                    move || t!("island.off"),
-                    Rc::new(move || !state.clipboard_enabled.get()),
-                    move || {
-                        state.clipboard_enabled.set(false);
-                        save_settings(state);
-                    },
-                    state.dark,
-                )),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    text(move || t!("island.capture_images"))
-                        .flex_1()
-                        .text_size(px(13.0))
-                        .text_color(move || palette(state.dark.get()).muted),
-                )
-                .child(pill(
-                    move || t!("island.on"),
-                    Rc::new(move || state.capture_images.get()),
-                    move || {
-                        state.capture_images.set(true);
-                        save_settings(state);
-                    },
-                    state.dark,
-                ))
-                .child(pill(
-                    move || t!("island.off"),
-                    Rc::new(move || !state.capture_images.get()),
-                    move || {
-                        state.capture_images.set(false);
-                        save_settings(state);
-                    },
-                    state.dark,
-                )),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    text(move || t!("island.max_items"))
-                        .flex_1()
-                        .text_size(px(13.0))
-                        .text_color(move || palette(state.dark.get()).muted),
-                )
-                .child(max_pill(10, state, state.dark))
-                .child(max_pill(20, state, state.dark))
-                .child(max_pill(30, state, state.dark))
-                .child(max_pill(50, state, state.dark)),
-        )
-        .child(
-            view()
-                .flex_row()
-                .gap(px(8.0))
-                .child(pill(
-                    move || t!("island.clear"),
-                    Rc::new(|| false),
-                    move || clipboard::clear(items),
-                    state.dark,
-                )),
-        )
-        .child(section_label(move || t!("island.ai"), state))
-        .child(toggle_row(move || t!("island.ai_enabled"), state.ai.enabled, state))
-        .child(toggle_row(move || t!("island.notify_done"), state.ai.kinds[0], state))
-        .child(toggle_row(move || t!("island.notify_question"), state.ai.kinds[1], state))
-        .child(toggle_row(move || t!("island.notify_scheduled"), state.ai.kinds[2], state))
-        .child(toggle_row(move || t!("island.notify_error"), state.ai.kinds[3], state))
-        .child(toggle_row(move || t!("island.sound"), state.sound_enabled, state))
-        .child(
-            text(move || ai_source_label(state))
-                .text_size(px(10.0))
-                .text_color(move || palette(state.dark.get()).faint),
-        )
-        .child(wechat_toggle_row(state))
-        .child(music_sources_section(state, media_state))
-        .child(shelf_settings(state, state.dark))
-        .child(update_settings(state, state.dark))
-        .child(translation_ui::settings_section(state.translation, state.dark))
-        .child(launcher_ui::settings_section(state.launcher, state.translation.shortcut, state.dark))
-        .child(section_label(move || t!("island.screenshot"), state))
-        .child(screenshot_ui::settings_section(state.screenshot, state.dark))
-        .child(section_label(move || t!("island.lyrics"), state))
-        .child(lyrics_folder_row(state))
-        .child(toggle_row(move || t!("island.lyrics_online"), state.lyrics.online, state))
-        .child(toggle_row(move || t!("island.lyrics_chinese"), state.lyrics.chinese, state))
-        .child(view().flex_1())
-        .child(
-            text(move || t!("island.about", version = "0.1.0"))
-                .text_size(px(11.0))
-                .text_color(move || palette(state.dark.get()).faint),
-        )
-        )
+                .absolute()
+                .left(px(0.0))
+                .top(px(7.0))
+                .w(px(3.0))
+                .h(px(16.0))
+                .rounded(px(2.0))
+                .bg(theme::ACCENT)
+        }))
 }
 
 fn section_label(label: impl Fn() -> String + 'static, state: SettingsState) -> impl IntoElement {
@@ -2730,43 +2921,160 @@ fn music_source_row(
 fn update_settings(state: SettingsState, dark: Signal<bool>) -> impl IntoElement {
     view()
         .flex_col()
-        .gap(px(7.0))
-        .child(section_label(move || t!("island.update_title"), state))
+        .gap(px(2.0))
         .child(
             input()
                 .value(move || state.update.endpoint.get())
                 .placeholder(move || t!("island.update_endpoint_placeholder"))
-                .placeholder_color(move || palette(dark.get()).faint)
+                .placeholder_color(theme::TEXT_PLACEHOLDER)
                 .text_color(move || palette(dark.get()).fg)
-                .bg(move || palette(dark.get()).input)
+                .bg(theme::WHITE_A06)
                 .h(px(30.0))
                 .px(px(10.0))
-                .rounded(px(8.0))
-                .on_change(move |text: &str| {
-                    state.update.endpoint.set(text.to_string());
+                .rounded(px(theme::CORNER_MD))
+                .text_size(px(12.0))
+                .on_change(move |value: &str| {
+                    state.update.endpoint.set(value.to_string());
                     save_settings(state);
                 }),
         )
-        .child(
-            view()
-                .flex_row()
-                .gap(px(8.0))
-                .child(pill(move || t!("island.update_check"), Rc::new(|| false), move || update_ui::check_now(state.update), dark))
-                .child(when(move || state.update.available.get().is_some(), move || {
-                    pill(move || t!("island.update_install"), Rc::new(|| false), move || update_ui::install_now(state.update), dark)
-                })),
-        )
-        .child(when(move || !state.update.status.get().is_empty(), move || {
-            text(move || state.update.status.get()).text_size(px(11.0)).text_color(move || update_ui::status_color(state.update, dark))
+        // `.update-panel__row`: the whole row is the button, 12px/16px with a 20px icon.
+        .child(update_row(
+            move || crate::ui::icons::REFRESH_CW,
+            move || t!("island.update_check"),
+            move || state.update.status.get(),
+            move || state.update.busy.get(),
+            move || !state.update.error.get().is_empty(),
+            dark,
+            move || update_ui::check_now(state.update),
+        ))
+        .child(when(move || state.update.available.get().is_some(), move || {
+            update_row(
+                move || crate::ui::icons::DOWNLOAD,
+                move || t!("island.update_install"),
+                move || {
+                    state
+                        .update
+                        .available
+                        .get()
+                        .map(|item| item.version)
+                        .unwrap_or_default()
+                },
+                move || state.update.busy.get(),
+                move || !state.update.error.get().is_empty(),
+                dark,
+                move || update_ui::install_now(state.update),
+            )
         }))
         .child(when(move || !state.update.error.get().is_empty(), move || {
-            text(move || state.update.error.get()).text_size(px(11.0)).text_color(move || palette(dark.get()).warning)
+            text(move || state.update.error.get())
+                .px(px(16.0))
+                .text_size(px(11.0))
+                .line_height(LineHeight::Multiple(1.5))
+                .text_color(Color::rgba(0xff, 0xd8, 0xdf, 255))
         }))
         .child(when(move || state.update.available.get().is_some(), move || {
-            view().flex_col().gap(px(3.0))
-                .child(text(move || state.update.available.get().and_then(|item| item.notes).unwrap_or_default()).text_size(px(10.0)).text_color(move || palette(dark.get()).muted))
-                .child(text(move || state.update.available.get().map(|item| update_ui::signature_note(&item)).unwrap_or_default()).text_size(px(10.0)).text_color(move || palette(dark.get()).faint))
+            view()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    text(move || {
+                        state
+                            .update
+                            .available
+                            .get()
+                            .and_then(|item| item.notes)
+                            .unwrap_or_default()
+                    })
+                    .px(px(16.0))
+                    .text_size(px(10.0))
+                    .line_height(LineHeight::Multiple(1.4))
+                    .text_color(theme::TEXT_2),
+                )
+                .child(
+                    text(move || {
+                        state
+                            .update
+                            .available
+                            .get()
+                            .map(|item| update_ui::signature_note(&item))
+                            .unwrap_or_default()
+                    })
+                    .px(px(16.0))
+                    .text_size(px(10.0))
+                    .line_height(LineHeight::Multiple(1.4))
+                    .text_color(theme::TEXT_3),
+                )
         }))
+}
+
+/// One `update-panel__row`: icon, title, and a 10px detail under it.
+fn update_row(
+    icon: impl Fn() -> &'static str + 'static,
+    title: impl Fn() -> String + 'static,
+    detail: impl Fn() -> String + Copy + 'static,
+    busy: impl Fn() -> bool + Copy + 'static,
+    failed: impl Fn() -> bool + Copy + 'static,
+    dark: Signal<bool>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(10.0))
+        .w_full()
+        .px(px(16.0))
+        .py(px(12.0))
+        .text_left()
+        .transition_colors()
+        .duration(140.0)
+        .hover(|s| s.bg(theme::WHITE_A06))
+        .on_press(on_press)
+        .child(
+            view()
+                .w(px(20.0))
+                .h(px(20.0))
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .text_color(move || {
+                    if busy() {
+                        theme::SKY
+                    } else {
+                        theme::TEXT_2
+                    }
+                })
+                .child(crate::ui::widgets::icon(icon(), 18.0)),
+        )
+        .child(
+            view()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.0))
+                .gap(px(1.0))
+                .child(
+                    text(title)
+                        .truncate()
+                        .text_size(px(14.0))
+                        .text_color(move || palette(dark.get()).fg),
+                )
+                .child(when(
+                    move || !detail().is_empty(),
+                    move || {
+                        text(detail)
+                            .truncate()
+                            .text_size(px(10.0))
+                            .line_height(LineHeight::Multiple(1.4))
+                            .text_color(move || {
+                                if failed() {
+                                    Color::rgba(0xff, 0xd8, 0xdf, 255)
+                                } else {
+                                    theme::TEXT_3
+                                }
+                            })
+                    },
+                )),
+        )
 }
 
 fn shelf_settings(state: SettingsState, dark: Signal<bool>) -> impl IntoElement {

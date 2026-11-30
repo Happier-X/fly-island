@@ -19,6 +19,11 @@ pub const FONT_UI: &str
 pub const COLLAPSED_WIDTH: f32 = 320.0;
 pub const EXPANDED_WIDTH: f32 = 620.0;
 pub const EXPANDED_HEIGHT: f32 = 420.0;
+/// The settings window's sidebar column width and 30px row (`.settings-sidebar`, its items).
+pub const SIDEBAR_WIDTH: f32 = 178.0;
+pub const SIDEBAR_ROW_HEIGHT: f32 = 30.0;
+/// `SettingsWindow.css`: the editor column stops here so a row still reads as label and control.
+pub const SETTINGS_PAGE_WIDTH: f32 = 600.0;
 pub const COLLAPSED_HEIGHT: f32 = 38.0;
 /// The collapsed capsule's corner radius (`.island--collapsed`).
 pub const COLLAPSED_RADIUS: f32 = 19.0;
@@ -349,5 +354,13 @@ mod tests {
         assert_eq!(layers[0].blur, px(32.0));
         assert_eq!(layers[0].color, Color::rgba(0, 0, 0, 61));
         assert!(!layers[0].inset);
+    }
+
+    #[test]
+    fn settings_sidebar_matches_its_stylesheet() {
+        // `.settings-sidebar` padding 12px 8px 8px, 30px items, and a 600px editor column.
+        assert_eq!(SIDEBAR_WIDTH, 178.0);
+        assert_eq!(SIDEBAR_ROW_HEIGHT, 30.0);
+        assert_eq!(SETTINGS_PAGE_WIDTH, 600.0);
     }
 }
