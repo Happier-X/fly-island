@@ -714,8 +714,15 @@ fn expanded_island(
             ai,
         ))
         .child(
-            view()
+            // Fixed-height page area: the card is 420 tall and the header takes
+            // its share. `min_h(0)` keeps this box at the leftover height instead
+            // of growing to its content — a flex child's default `min-height:
+            // auto` is what pushed the search field out of the card — and the
+            // scroll view gives the pages the vertical scrolling Tauri gets from
+            // the browser.
+            scroll()
                 .flex_1()
+                .min_h(px(0.0))
                 .min_w(px(0.0))
                 .mb(px(theme::ISLAND_PADDING_X))
                 .flex_col()
@@ -1622,8 +1629,12 @@ fn search_and_list(
     visible: Signal<Vec<ClipItem>>,
     dark: Signal<bool>,
 ) -> impl IntoElement {
+    // The page area outside already scrolls, so this section takes its natural
+    // height; nesting a second scroll view inside it left the list with no
+    // height to show.
     view()
-        .flex_1()
+        .w_full()
+        .min_w(px(0.0))
         .flex_col()
         .gap(px(theme::SPACE_LG))
         .pt(px(theme::PANEL_PADDING))
@@ -1671,9 +1682,10 @@ fn search_and_list(
                 })),
         )
         .child(
-            scroll()
-                .flex_1()
-                .scrollbar(false)
+            view()
+                .flex_col()
+                .w_full()
+                .min_w(px(0.0))
                 .pr(px(4.0))
                 .child(when(
                     move || visible.get().is_empty() && !query.get().is_empty(),
