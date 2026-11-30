@@ -149,6 +149,7 @@ island:
   shelf_empty: 把文件拖到这里
   shelf_empty_note: 只保存路径，不复制文件
   shelf_drop_hint: 松开以加入
+  shelf_slot: 还能再放
   shelf_add: 添加
   shelf_search: 搜索文件
   shelf_retry: 重试
