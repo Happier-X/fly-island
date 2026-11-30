@@ -200,6 +200,17 @@ pub fn dot_glow(color: Color) -> Vec<BoxShadow> {
     soft_glow(alpha(color, 118), 12.0)
 }
 
+/// The lit page dot: Tauri draws a 2px white ring on top of a wider glow.
+pub fn dot_glow_active(color: Color) -> Vec<BoxShadow> {
+    let mut shadows = soft_glow(WHITE_A18, 0.0);
+    if let Some(ring) = shadows.first_mut() {
+        ring.blur = 0.0.into();
+        ring.spread = 2.0.into();
+    }
+    shadows.extend(soft_glow(alpha(color, 118), 14.0));
+    shadows
+}
+
 /// `base` with its alpha replaced, for hover and pressed states.
 pub fn alpha(base: Color, alpha: u8) -> Color {
     let (r, g, b, _) = base.to_f64();
