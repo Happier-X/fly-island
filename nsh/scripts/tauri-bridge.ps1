@@ -5,7 +5,7 @@
 param(
     [Parameter(Mandatory)][string]$PackageDir,
     [string]$OutputDir,
-    [string]$BridgeVersion = '3.6.2',
+    [string]$BridgeVersion = '3.6.3',
     [string]$MakensisPath = "$env:LOCALAPPDATA\tauri\NSIS\makensis.exe"
 )
 
