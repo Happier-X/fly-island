@@ -1546,23 +1546,58 @@ fn music_artwork(
     singing: impl Fn() -> bool + Copy + 'static,
 ) -> impl IntoElement {
     let thumbnail = move || media_state.get().and_then(|media| media.thumbnail).unwrap_or_default();
+    let playing = move || {
+        media_state
+            .get()
+            .as_ref()
+            .is_some_and(|media| media.playback_status == "playing")
+    };
+    let side = move || px(if singing() { 52.0 } else { 112.0 });
     view()
         .flex_shrink(0.0)
-        .w(move || px(if singing() { 52.0 } else { 112.0 }))
-        .h(move || px(if singing() { 52.0 } else { 112.0 }))
+        .relative()
+        .w(side)
+        .h(side)
         .items_center()
         .justify_center()
-        .overflow_hidden()
-        .rounded(move || px(if singing() { theme::CORNER_XL } else { theme::CORNER_2XL }))
-        .bg(theme::ARTWORK_BG)
-        .shadow(theme::artwork_shadow())
-        .text_color(theme::TEXT_3)
+        // `.music-player__glow`: a blurred copy of the cover as its own light.
         .child(when(move || !thumbnail().is_empty(), move || {
-            image(thumbnail).w_full().h_full()
+            view()
+                .absolute()
+                .top(percentage(8.0))
+                .left(percentage(4.0))
+                .w(percentage(92.0))
+                .h(percentage(98.0))
+                .overflow_hidden()
+                .rounded_full()
+                .blur(px(22.0))
+                .saturate(1.6)
+                .opacity(move || if playing() { 0.55_f32 } else { 0.3_f32 })
+                .child(image(thumbnail).w_full().h_full().object_fit(ResizeMode::Cover))
         }))
-        .child(when(move || thumbnail().is_empty(), move || {
-            crate::ui::widgets::icon(crate::ui::icons::MUSIC, 24.0)
-        }))
+        .child(
+            view()
+                .relative()
+                .w_full()
+                .h_full()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .rounded(move || px(if singing() { theme::CORNER_XL } else { theme::CORNER_2XL }))
+                .bg(theme::ARTWORK_BG)
+                .shadow(theme::artwork_shadow())
+                .text_color(theme::TEXT_3)
+                // Paused, the cover settles back a little, as in Apple Music.
+                .scale(move || if playing() { 1.0_f32 } else { 0.94_f32 })
+                .transition_transform()
+                .duration(360.0)
+                .child(when(move || !thumbnail().is_empty(), move || {
+                    image(thumbnail).w_full().h_full()
+                }))
+                .child(when(move || thumbnail().is_empty(), move || {
+                    crate::ui::widgets::icon(crate::ui::icons::MUSIC, 24.0)
+                })),
+        )
 }
 
 /// `.music-equalizer`: four 3px bars in the song's tint, taller while it plays.
