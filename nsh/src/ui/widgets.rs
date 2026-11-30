@@ -37,7 +37,11 @@ pub fn icon_button(markup: &str, icon_size: f32, color: Color) -> View {
 /// A page dot (`.dot-button`): a 24x34 hit box around an 18x12 capsule in the
 /// page's color; hovering lifts and widens it, the active page keeps it wider.
 pub fn page_dot(color: Color, active: bool) -> View {
-    let glow = theme::dot_glow(color);
+    let glow = if active {
+        theme::dot_glow_active(color)
+    } else {
+        theme::dot_glow(color)
+    };
     view()
         .w(px(theme::DOT_WIDTH))
         .h(px(theme::HEADER_HEIGHT))
