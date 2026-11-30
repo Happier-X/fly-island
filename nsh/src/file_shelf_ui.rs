@@ -316,6 +316,9 @@ pub fn panel(state: ShelfState) -> impl IntoElement {
                 .child(
                     view()
                         .grid()
+                        .transition_opacity()
+                        .duration(140.0)
+                        .opacity(move || if state.dropping.get() { 0.12_f32 } else { 1.0_f32 })
                         .w_full()
                         .grid_template_columns(move || {
                             if tiles() {
@@ -629,7 +632,17 @@ fn item_card(state: ShelfState, item: file_shelf::Item, tile: bool) -> impl Into
                     }),
             )
     };
-    let name = item.name.clone();
+    let (stem, ext) = split_name(&item.name);
+    let name = stem;
+    let name_ext = ext;
+    let picture = view()
+        .flex_shrink(0.0)
+        .group_hover(|s| s.translate_y(px(if tile { -2.0 } else { -1.0 })))
+        .transition_transform()
+        .duration(160.0)
+        .opacity(if bad { 0.5_f32 } else { 1.0_f32 })
+        .grayscale(if bad { 1.0_f32 } else { 0.0_f32 })
+        .child(picture);
     let press_wrap = view()
         .w_full()
         .h_full()
@@ -665,18 +678,32 @@ fn item_card(state: ShelfState, item: file_shelf::Item, tile: bool) -> impl Into
             .pt(px(16.0))
             .px(px(10.0))
             .child(picture)
+            .child(name_line(name, name_ext, 12.0, bad, false))
             .child(
-                text(name)
-                    .truncate()
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::TEXT_1),
-            )
-            .child(
-                text(meta)
-                    .truncate()
-                    .text_size(px(11.0))
-                    .text_color(if bad { theme::WARNING_SOFT } else { theme::TEXT_3 }),
+                view()
+                    .relative()
+                    .w_full()
+                    .h(px(16.0))
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        text(meta)
+                            .truncate()
+                            .text_size(px(11.0))
+                            .text_color(if bad { theme::WARNING_SOFT } else { theme::TEXT_3 })
+                            .group_hover(|s| s.opacity(0.0)),
+                    )
+                    .child(
+                        view()
+                            .absolute()
+                            .top(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .justify_center()
+                            .opacity(0.0)
+                            .group_hover(|s| s.opacity(1.0))
+                            .child(action_row(state, item.clone())),
+                    ),
             )
             .into_element()
     } else {
@@ -693,13 +720,7 @@ fn item_card(state: ShelfState, item: file_shelf::Item, tile: bool) -> impl Into
                     .min_w(px(0.0))
                     .flex_col()
                     .gap(px(1.0))
-                    .child(
-                        text(name)
-                            .truncate()
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme::TEXT_1),
-                    )
+                    .child(name_line(name, name_ext, 12.5, bad, true))
                     .child(
                         text(meta)
                             .truncate()
@@ -775,32 +796,88 @@ fn action_row(state: ShelfState, item: file_shelf::Item) -> impl IntoElement {
     let reveal_target = item.clone();
     let copy_target = item.clone();
     let remove_id = item.id.clone();
-    let button = move |label: &'static str| {
+    let button = move |markup: &'static str| {
         view()
             .w(px(22.0))
             .h(px(22.0))
             .items_center()
             .justify_center()
             .rounded(px(11.0))
-            .text_size(px(10.0))
             .text_color(theme::TEXT_3)
             .hover(|s| s.bg(theme::WHITE_A16).text_color(white()))
-            .child(text(label))
+            .child(crate::ui::widgets::icon(markup, 13.0))
     };
     view()
         .flex_shrink(0.0)
         .flex_row()
         .items_center()
         .gap(px(2.0))
-        .child(button(if pinned { "★" } else { "☆" }).on_press(move || toggle_pin(state, &pin_id)))
-        .child(button("↗").on_press(move || open_item(state, &open_target)))
-        .child(button("⌖").on_press(move || reveal_item(state, &reveal_target)))
-        .child(button("⧉").on_press(move || copy_path(state, &copy_target)))
-        .child(button("✕").on_press(move || remove_item(state, &remove_id)))
+        .child(
+            button(crate::ui::icons::PIN)
+                .text_color(if pinned { theme::ACCENT } else { theme::TEXT_3 })
+                .on_press(move || toggle_pin(state, &pin_id)),
+        )
+        .child(button(crate::ui::icons::EXTERNAL_LINK).on_press(move || open_item(state, &open_target)))
+        .child(button(crate::ui::icons::FOLDER_OPEN).on_press(move || reveal_item(state, &reveal_target)))
+        .child(button(crate::ui::icons::COPY).on_press(move || copy_path(state, &copy_target)))
+        .child(
+            button(crate::ui::icons::X)
+                .hover(|s| s.bg(theme::WHITE_A16).text_color(theme::DANGER_TEXT))
+                .on_press(move || remove_item(state, &remove_id)),
+        )
+}
+
+/// The name as Tauri draws it: the stem cuts with an ellipsis, the extension always shows, in
+/// `--text-2` on the tiles and `--text-3` on the rows.
+fn name_line(
+    stem: String,
+    ext: String,
+    size: f32,
+    missing: bool,
+    inline: bool,
+) -> impl IntoElement {
+    let row = view()
+        .min_w(px(0.0))
+        .flex_row()
+        .items_center()
+        .gap(px(1.0))
+        .child(
+            text(stem)
+                .truncate()
+                .text_size(px(size))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if missing { theme::TEXT_3 } else { theme::TEXT_1 })
+                .when(missing, |s| s.line_through()),
+        );
+    let row = if ext.is_empty() {
+        row
+    } else {
+        row.child(
+            text(ext)
+                .flex_shrink(0.0)
+                .text_size(px(size))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme::TEXT_2),
+        )
+    };
+    if inline {
+        row
+    } else {
+        row.justify_center()
+    }
+}
+
+/// `report.final.pdf` → (`report.final`, `.pdf`); a dotfile keeps its whole name.
+fn split_name(name: &str) -> (String, String) {
+    match name.rfind('.') {
+        Some(index) if index > 0 => (name[..index].to_string(), name[index..].to_string()),
+        _ => (name.to_string(), String::new()),
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::split_name;
     use super::next_selection;
 
     #[test]
@@ -809,5 +886,15 @@ mod tests {
         assert_eq!(next_selection(&visible, Vec::new(), None, "a", true, false), vec!["a"]);
         assert_eq!(next_selection(&visible, vec!["a".to_string()], Some("a"), "a", true, false), Vec::<String>::new());
         assert_eq!(next_selection(&visible, Vec::new(), Some("a"), "c", false, true), vec!["a", "b", "c"]);
+    }
+
+    /// Tauri draws the stem with an ellipsis and always shows the extension, so the split has to
+    /// keep a dotfile whole and leave a trailing dot with the stem.
+    #[test]
+    fn names_split_into_stem_and_extension() {
+        assert_eq!(split_name("report.final.pdf"), ("report.final".into(), ".pdf".into()));
+        assert_eq!(split_name("notes.md"), ("notes".into(), ".md".into()));
+        assert_eq!(split_name(".env"), (".env".into(), String::new()));
+        assert_eq!(split_name("README"), ("README".into(), String::new()));
     }
 }

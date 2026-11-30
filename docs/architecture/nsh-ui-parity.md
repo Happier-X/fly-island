@@ -104,7 +104,7 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 布局切换 | `getShelfLayout`：`≤4` 磁贴，`>4` 行 | 同判断（`items.len() <= 4`） | 已对齐 |
 | 磁贴网格 | `repeat(4, minmax(0,1fr))`，`gap: --space-xs` = 4 | `.grid().grid_template_columns("repeat(4, minmax(0,1fr))")` + `gap_x(4)`，卡片 `w_full().min_w(0)` 只定高 | 已对齐（不再写死 145） |
 | 磁贴内部 | `grid-template-rows: 48px auto`、`gap: 10`、`padding: 16px 10px 0` | 48px 图 + 名称 + 尺寸，`gap(10)`、`pt(16)`、`px(10)` | 已对齐 |
-| 磁贴名称 | 12px / 600 / 行高 16 / 居中 / 扩展名 `--text-2` | 12px / `SEMIBOLD` / 居中 / 单色 `TEXT_1` | 名称文字已对齐；扩展名分色未做（差异 3） |
+| 磁贴名称 | 12px / 600 / 行高 16 / 居中 / 扩展名 `--text-2` | `name_line()`：主干 12px `SEMIBOLD` `TEXT_1` 可省略，扩展名常显 `TEXT_2` | 已对齐 |
 | 磁贴尺寸行 | 11px / 行高 14 / `--text-3` / 等宽数字 | 11px / `TEXT_3` | 已对齐（等宽数字未设） |
 | 行布局 | `repeat(2, minmax(0,1fr))`，`grid-auto-rows: 44px`，`gap: 6px 4px` | `grid_template_columns("repeat(2, minmax(0,1fr))")` + `gap_x(4)`/`gap_y(6)`，行高 44 | 已对齐（不再写死 295） |
 | 行内部 | `grid-template-columns: 28px 1fr`、`gap: 10`、`padding: 0 10px 0 8px` | 28px 图 + 文本列，`gap(10)`、`pl(8)`、`pr(10)` | 已对齐 |
@@ -120,20 +120,20 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 无结果态 | `.shelf-panel__no-match` 居中 12px `--text-3` | 同 | 已对齐 |
 | 错误行 | `.shelf-panel__error` 12px `#ffc7a1` + 重试 | 12px `WARNING_SOFT` + 重试按钮 | 已对齐 |
 | 列表面板滚动条 | `scrollbar-width: thin`、thumb `rgba(248,246,240,.24)`、7px | 全局主题（7px、pill、28% 白） | 已对齐（Tauri 这里是 24%，与剪贴板的 28% 差 1 个色阶；全局统一取 28%） |
-| 悬停抬起 | 悬停时图片 `translate 0 -2px` + 投影（行 `-1px`） | 无 | **未对齐**：`group_hover` 只调得到元素自身样式，图片是隔一层的子节点 |
+| 悬停抬起 | 悬停时图片 `translate 0 -2px` + 投影（行 `-1px`） | 卡片 `.group()` + 图片 `group_hover(translate_y(-2/-1))` + `transition_transform` 160ms | 已对齐（投影本身为固定层，不再随悬停加深） |
 | 固定徽标 | 图片右下 15×15 白圆 + 深色描边（行 13×13） | 无 | **未做**：置顶只在操作行用 ★ 表示 |
-| 缺失 / 不可达 | 图片 `opacity .5 + grayscale`，名称删除线，`--text-3` | 尺寸文字换 `WARNING_SOFT`，图片不降饱和 | **未对齐**：没有 grayscale 滤镜，删除线也未设 |
-| 进场 / 离场动画 | `shelf-item-arrive` 520ms、`leave` 180ms | 无 | **未做** |
-| 操作按钮 | 磁贴 22×22 居中排在尺寸行位置（悬停替换），行 26×26 靠右；五个图标；删除悬停变红 | 行内悬停出现 22×22 文字符号（★ ↗ ⌖ ⧉ ✕），磁贴不出现 | **未对齐**：磁贴操作行未做，按钮是文字符号而非图标，删除悬停不变红 |
-| 多选条 | `.shelf-selection-bar` 28 高、`white-a08` 底 | 无（多选状态存在但无条） | **未做** |
-| 拖放高亮 | 面板描边变 `rgba(248,246,240,.5)` + 36px 内发光，列表/底栏降到 12% | 只有描边变色 | **未对齐**：没有 `filter`，无法降饱和/模糊列表 |
+| 缺失 / 不可达 | 图片 `opacity .5 + grayscale`，名称删除线，`--text-3` | 图片 `.opacity(.5).grayscale(1.0)`、名称 `line_through()` + `TEXT_3`，尺寸行 `WARNING_SOFT` | 已对齐 |
+| 进场 / 离场动画 | `shelf-item-arrive` 520ms、`leave` 180ms | 无 | **做不了**：Rust 侧只有 `Spin/Ping/Pulse/Bounce` 四个内置关键帧（`element/style.rs::KEYFRAMES`），`transition_*` 只对已挂载元素的属性变化生效，而切页/加项是子树挂载 |
+| 操作按钮 | 磁贴 22×22 居中排在尺寸行位置（悬停替换），行 26×26 靠右；五个图标；删除悬停变红 | 磁贴与行都有 22×22 操作行（磁贴叠在尺寸行位置，悬停替换）；图标 `PIN / EXTERNAL_LINK / FOLDER_OPEN / COPY / X`，置顶时 `PIN` 用 `ACCENT`，删除悬停转 `DANGER_TEXT` | 已对齐 |
+| 多选条 | `.shelf-selection-bar` 28 高、`white-a08` 底 | 无（多选状态存在但无条） | **未做**：属于新增界面而非样式对齐，单独一轮做 |
+| 拖放高亮 | 面板描边变 `rgba(248,246,240,.5)` + 36px 内发光，列表/底栏降到 12% | 描边同色，列表 `opacity 12%`（`transition_opacity` 140ms） | 已对齐（内发光用 `soft_glow` 之外未加，见差异） |
 | 拖出文件 | 原生拖拽放行 | `start_drag` + `request_file_drag` | 已对齐 |
 
 差异说明：
 
 1. **渐变层省略**：样式 API 没有线性渐变，用 `rgba(20,20,25,.88)` 单层压住面板；在深色底上两档 DPI 实测看不出差别。
 2. **网格宽度的返工**：先前判定「多列 `1fr` 不可用」是错的——`grid_template_columns` 接受完整模板串，`repeat(n, minmax(0, 1fr))` 直接生效，145 / 295 的写死宽度已删除。
-3. **扩展名分色**：Tauri 把名称拆成「主干 + 扩展名」两段，主干省略号、扩展名常显。NSH 名称是单个 `Text`，只能整体裁切；要复刻得先支持富文本段落，本轮不做。
+3. **内发光**：Tauri 的 36px `inset` 光晕在多个并发阴影层里会和现有面板投影叠加，本轮只保留描边变色与列表降透明度，观感上足够；`BoxShadow{inset:true}` 本身是支持的，需要时可以补。
 4. **清空确认态**：Tauri 变红底白字，NSH 用 `WARNING_SOFT` 文字提示，避免为一次二次确认再引入一个 danger 底色 token。
 
 ### 滚动条（2026-12-01）
@@ -177,7 +177,7 @@ Tauri 的规则（`ClipboardHistoryPanel.css`）：`width: 7px`、track 透明�
 | 底部按钮 | 28px 圆钮 `white-a08` → 悬停 `white-a16`；翻译按钮 28px、`--radius-pill`、`rgba(240,240,243,.92)` 底 + `#101013` 字 | `round_button()` 同；`PRIMARY_SOFT`/`ON_PRIMARY` | 已对齐 |
 | 复制反馈 | 复制后图标换对勾 | 同（`icons::CHECK`） | 已对齐 |
 | 错误 / 无 key 行 | 12px `#ff9aa9` | 12px `DANGER_TEXT` | 已对齐 |
-| 退出动画 | `translateY(6px)` + 淡出 180ms | 无 | **未对齐**：样式 API 没有离场过渡 |
+| 退出动画 | `translateY(6px)` + 淡出 180ms | 无 | **做不了**：同「进场/离场关键帧」——`when()` 卸载子树，`transition_*` 没有作用对象 |
 
 ### 音乐页逐项核对（2026-12-02）
 
@@ -230,6 +230,24 @@ Tauri 的规则（`ClipboardHistoryPanel.css`）：`width: 7px`、track 透明�
 | 通知时间 | 行右侧 10px 等宽数字 | 无 | **未对齐**：`created_at` 是 WinRT 100ns 计数，取本地时间还要时区换算，本轮不做 |
 | 来源切换 | `.message-sources` 三个分段按钮（QQ / 微信 / 邮件），30 高、12px、选中 `white-a07` + 白字 | 微信与 QQ 上下并列，无切换段 | **未对齐**：NSH 只有两个来源且都能同时显示，加段按钮会与「一屏看全」冲突 |
 | 邮件 | 账户标签 + 列表 + 阅读页（`MailPanel.css` 等） | `mail_ui.rs` 只有连接与列表雏形 | **未移植** |
+
+### 误判更正（2026-12-02）
+
+前几轮把几条本来能做的写成了「做不到」，都在这一轮改掉了。记下查过的位置，避免再犯：
+
+| 曾经的说法 | 实际 | 证据 |
+|---|---|---|
+| 多列 `1fr` 网格不可用，只能写死 145/295 | 可用，已改成 `repeat(n, minmax(0, 1fr))` | `nsh-core/src/grid.rs` 整个文件是 CSS grid 语法；样式入口 `element/style.rs::grid_template_columns` |
+| `scroll()` 不能定制滚动条 | 能，已用全局 `ScrollbarTheme`（7px、28% 白 pill） | `nsh-base::scrollbar::ScrollbarTheme` + `set_scrollbar_theme`，见「滚动条」节 |
+| `group_hover` 只影响自身，够不到子节点 | 够得到，卡片 `.group()` 后子元素 `group_hover` 生效 | `element/style.rs::group_hover` → `in_group(.., state::HOVERED, ..)`；本轮磁贴悬停操作行与图片抬起都靠它 |
+| 没有滤镜，缺失文件没法降饱和 | 有，`.grayscale(/.opacity(/.blur(/.saturate(` 都在 `Styled` 上 | `element/style.rs` 中 `FilterFn` 与 `blur/brightness/contrast/grayscale/hue_rotate/invert/saturate/sepia` 一组方法 |
+| 名称删除线做不了 | 能做，`.line_through()` | `element/style.rs` 的 `Decoration` 一组：`underline` / `line_through` / `no_underline` |
+| 名称主干/扩展名分色要先有富文本 | 不必，相邻两个 `Text` 就够（主干 `truncate()`、扩展名常显） | 本轮 `file_shelf_ui::name_line` |
+
+仍然确实做不到的两类：
+
+- **一次性进场/离场关键帧**：Rust 侧只暴露四个内置关键帧（`Spin / Ping / Pulse / Bounce`，见 `element/style.rs` 的 `KEYFRAMES` 常量，`animation()` 按索引取），没有自定义关键帧的入口；`transition_*` 只能让「已挂载元素」的属性变化产生过渡，而 `when()` 是整棵子树挂载/卸载，所以暂存行的 arrive/leave 做不了。
+- **需要父/兄弟选择器的样式**：页点的 `:has(+ :hover)` 这类没有对应 API。
 
 ## 分页外壳
 
