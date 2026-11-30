@@ -78,23 +78,51 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 
 上一轮记录的「右对齐控件落到窗口之外」是**测量错误，不是布局 bug**。
 
-原因：抓图用的是 `PrintWindow`，而执行抓图的 PowerShell 进程是 DPI 未感知的。窗口在 125% 显示器上实际是 775×525 物理像素（= 620×420 逻辑），`PrintWindow` 却返回 620×420 的位图，**只包含 surface 左上角 80% 的内容**；150% 显示器上同理。于是所有贴右的控件（chevron、条数、最右的工具按钮）看起来都被切掉，卡片看起来比窗口宽。
+原因：抓图用的是 `PrintWindow`，而执行抓图的 PowerShell 进程是 DPI 未感知的。2026-11-30 用同一进程做过对照实验：非 DPI-aware 进程里 `GetWindowRect` 报的窗口是 **620×420**（窗口自己 `GetDpiForWindow` 仍是 120），按这个虚拟矩形 `CopyFromScreen` 只能拷到表面左上角的 620×420 物理像素——**右下角 20% 被丢掉**。于是所有贴右的控件（chevron、条数、最右的工具按钮）看起来都被切掉，卡片看起来比窗口宽；150% 时丢掉的是更多。
 
 两次错误结论都由此而来：先前「卡片 644 宽、居中偏移 -12」和「`left(462)` 实测落在 566」同样是这个位图的坐标，不是布局坐标。
 
-**可信的抓图方式**（现在用这个）：
+**抓图一律用 `nsh/scripts/capture-window.ps1`，禁止再用 `PrintWindow`。**
 
-1. `SetProcessDpiAwarenessContext(-4)`，让 PowerShell 按物理像素工作；
-2. `EnumWindows` 找类名 `NshWindow` 的窗口（不要用 `MainWindowHandle`，进程里还有 launcher / translation 两个隐藏窗口）；
-3. `GetWindowRect` 拿物理矩形，`CopyFromScreen` 按该矩形 1:1 拷贝。
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File nsh/scripts/capture-window.ps1 `
+  -Out docs/assets/nsh-ui-parity/round2/y125-expanded.png -Expanded
+```
+
+脚本做三件事，缺一不可：
+
+1. `SetProcessDpiAwarenessContext(-4)`（PER_MONITOR_AWARE_V2），让进程按物理像素工作；必须在取任何坐标之前调用。
+2. `EnumWindows` 按**窗口类名**找句柄（`NshWindow` / launcher / translation），不要用 `MainWindowHandle`——同一进程里还有 `airsnip.hidden`、`FocusdIslandHost`、`MSCTFIME UI` 等隐藏窗口，取到哪个是随机的。
+3. `GetWindowRect` 的物理矩形 → `CopyFromScreen` 1:1 拷贝，然后打印 `monitor_dpi / window_dpi / client / window / logical` 五行，方便和设计值对账（脚本末行会自己标 `ok` 或 `MISMATCH`）。
 
 用这套方式重测：展开页头三个按钮落在逻辑 **462..604**（`ISLAND_ACTIONS_INSET=462` + 138 宽，右边距 20），收起胶囊的状态点 / `运行 4` / `焦点岛` / `30 条` / chevron 全部完整。**没有盒模型问题，窗口几何和命中测试都不需要动。**
+
+跨屏 DPI 重算也顺带验证了：125% → 窗口 775×525，切到 150% 显示器 → 930×630，`center_on` 正常重算。
+
+顺带作废一个旧疑点：早先记过的「客户区 744×504」不是真实窗口尺寸，是那几次非 DPI-aware 抓图/测量留下的数字，不再追查。
 
 跨屏 DPI 重算也顺带验证了：125% → 窗口 775×525，切到 150% 显示器 → 930×630，`center_on` 正常重算。
 
 ## 真正遗留的布局问题
 
 展开页把 AI 状态、媒体、歌词、电量、微信、QQ、剪贴板**全部竖着堆**在一个 620×420 的卡片里，总高超出卡片：底部搜索框贴死下边缘，剪贴板列表完全看不到。nsh-core 0.7.2 只有 `overflow_hidden()`，没有滚动容器，所以只能靠调整结构或压缩各面板高度解决。
+
+## 旧截图审计（2026-11-30）
+
+用上面的判据回查早期验收留下的图：**岛窗口截图如果是 125% 显示器，物理尺寸必然是 400×50（收起）或 775×525（展开）**；出现 320×40 / 620×420 就说明抓图进程是 DPI 未感知的，图只剩左上角，右侧内容不可信。
+
+| 目录 | 结论 |
+|---|---|
+| `nsh-media/2026-11-24/idle-collapsed.png`（320×40）、`idle-expanded.png`（620×420） | **无效**，就是非 DPI-aware 抓图的典型尺寸。恰好那版页头还没有右上工具按钮，切片没被看出来。需重拍。 |
+| `nsh-media/*-collapsed.png`（400×50）、`*-expanded.png`（775×525）、`drag-*.png` | 尺寸与 125% 物理值一致，抓图方式可信，内容有效。 |
+| `nsh-file-shelf/2026-11-24/*`（除 `secondary-150.png`、`picker-125.png`、`settings-shelf-125.png`） | 775×525 / 400×50，有效。`secondary-150.png` 标 150% 却是 775×525（= 125% 物理值），**标签与内容不符**，需要确认是拍在 125% 屏还是抓图被裁。`picker-125.png` 是文件选择对话框，`settings-shelf-125.png` 是设置窗口，各自独立，有效。 |
+| `nsh-messaging/2026-11-24/qq-*.png` | 775×525，有效。`mail-*.png` 是设置窗口（668×1072），有效。 |
+| `nsh-translation/2026-11-24/island-auto.png` | 775×525，有效。其余是窗口截图/设置窗口，有效。 |
+| `nsh-settings/*.png` | `ai-panel-125`、`ai-three-states`、`media-battery-125`、`media-parity-125` 都是 775×425，高度比 525 少 100——是**人为截掉顶部 100px 的区域图**，宽度对、内容完整，作为局部对比有效，但不能当整卡证据。`primary-125-*` / `secondary-150-*` 是设置窗口（668×797 / 668×1022），与岛窗口无关。 |
+| `nsh-dpi/primary-125-collapsed.png`（460×130）、`secondary-150-expanded.png`（1010×600） | 屏幕区域裁图，不是窗口 1:1，用于说明 DPI 差异仍然成立，但不用于像素对账。 |
+| `nsh-launcher/2026-11-24/*` | 混合：`3541×1152` 是全屏截图，`850×575` / `870×595` / `880×600` 是区域裁图，`1020×690` 标 150%。都是非岛窗口的独立窗口，需逐张按当时场景判断，暂不作为像素证据引用。 |
+
+**结论**：绝大部分历史截图是 125% 物理尺寸，抓图方式可信；明确作废的是 `nsh-media` 的两张 `idle-*`。带 `secondary-150` 的两张标签需要复核。这两条已经写进下面的待办，不重拍就不会再引用。
 
 ## 验证
 
