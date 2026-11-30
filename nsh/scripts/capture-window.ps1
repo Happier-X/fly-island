@@ -85,17 +85,46 @@ if ($script:target -eq [IntPtr]::Zero) { throw "找不到类名为 $ClassName �
 [void][NshCapture]::SetForegroundWindow($script:target)
 Start-Sleep -Milliseconds 250
 
+# The page dots only exist in the expanded card, and their colours are the only
+# saturated pixels in the header band. Checking them, rather than the window
+# size, is what catches the "window already expanded while the surface still
+# draws the collapsed capsule" mismatch.
+function Test-ExpandedContent {
+  $size = Get-ClientSize
+  $win = New-Object NshCapture+RECT
+  [void][NshCapture]::GetWindowRect($script:target, [ref]$win)
+  $w = $size[0]
+  $h = $size[1]
+  if ($w -lt 200 -or $h -lt 100) { return $false }
+  $shot = New-Object System.Drawing.Bitmap $w, $h
+  $g = [System.Drawing.Graphics]::FromImage($shot)
+  $g.CopyFromScreen($win.Left, $win.Top, 0, 0, $shot.Size)
+  $g.Dispose()
+  $found = $false
+  for ($x = [int]($w * 0.13); $x -lt [int]($w * 0.40) -and -not $found; $x += 2) {
+    for ($y = [int]($h * 0.02); $y -lt [int]($h * 0.10); $y += 2) {
+      $p = $shot.GetPixel($x, $y)
+      $spread = [math]::Max($p.R, [math]::Max($p.G, $p.B)) - [math]::Min($p.R, [math]::Min($p.G, $p.B))
+      if ($spread -gt 60) { $found = $true; break }
+    }
+  }
+  $shot.Dispose()
+  return $found
+}
+
 function Get-ClientSize {
   $r = New-Object NshCapture+RECT
   [void][NshCapture]::GetClientRect($script:target, [ref]$r)
   return @(($r.Right - $r.Left), ($r.Bottom - $r.Top))
 }
 
-# Ctrl+Shift+I 切换展开；用客户区宽度判定当前状态，状态不对就重按（最多 3 次）。
+# Ctrl+Shift+I 切换展开。展开态用两个信号一起判定：客户区宽度对上，且页点
+# 真的画出来了——只看宽度会把"窗口放大了但内容还停在收起胶囊"当成成功。
 $wantWidth = if ($Expanded) { 620 } else { 320 }
 for ($i = 0; $i -lt 3; $i++) {
   $expected = [int][math]::Round($wantWidth * ([NshCapture]::GetDpiForWindow($script:target) / 96.0))
-  if ((Get-ClientSize)[0] -eq $expected) { break }
+  $sizeOk = (Get-ClientSize)[0] -eq $expected
+  if ($sizeOk -and (-not $Expanded -or (Test-ExpandedContent))) { break }
   [NshCapture]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
   [NshCapture]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero)
   [NshCapture]::keybd_event(0x49, 0, 0, [UIntPtr]::Zero)
