@@ -37,7 +37,7 @@ foreach ($manifest in @('Cargo.toml', 'host\Cargo.toml')) {
         throw "nsh.json 与 nsh/$manifest 版本不一致。"
     }
 }
-$name = "FocuSD-Island-NSH-$version-win-x64"
+$name = "FocuSD-Island-$version-win-x64"
 # 暂存目录保持在 .package 下：Inno Setup 的 260 字符路径上限容不下带完整包名的深路径。
 $dist = $work
 $release = Join-Path $dist "dist-$version"
@@ -109,7 +109,7 @@ Copy-Item -LiteralPath (Join-Path $root 'crates\airsnip\THIRD-PARTY.md') `
     -Destination (Join-Path $portable 'AIRSNIP-THIRD-PARTY.md')
 
 $unsigned = @'
-FocuSD Island (NSH) — 未签名发布 / Unsigned release
+FocuSD Island — 未签名发布 / Unsigned release
 
 运行 focusd-island-host.exe；不要替换为 NSH 默认 runner。
 Run focusd-island-host.exe, not the NSH default runner.

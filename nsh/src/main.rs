@@ -19,7 +19,7 @@ fn main() -> impl std::process::Termination {
     platform::run_app(
         platform::AppSource::Rust(platform::Root::of::<nsh_app_focusd_island_nsh::App>()),
         platform::AppOptions {
-            title: "FocuSD Island (NSH spike)".to_owned(),
+            title: "FocuSD Island".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             app_id: "com.focusd.island.nsh".to_owned(),
             size: (320, 40),

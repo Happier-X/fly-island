@@ -9,18 +9,20 @@
 #ifndef OutputDir
   #error 缺少 /DOutputDir
 #endif
-#define AppName "FocuSD Island (NSH)"
+#define AppName "FocuSD Island"
 #define AppExe "focusd-island-host.exe"
 
 [Setup]
-; 与 Tauri 的 com.focusd.island 安装标识分离，后续 NSH 版本保持不变。
+; 与 Tauri 的 com.focusd.island 安装标识分离（AppId 保持不变，所以 4.0.0 是原地升级）。
 AppId=com.focusd.island.nsh
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 VersionInfoVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\FocuSD Island NSH
+DefaultDirName={localappdata}\Programs\FocuSD Island
 DefaultGroupName={#AppName}
+; 早期版本的程序组带 (NSH) 后缀，升级时改到新组名并清掉旧组。
+UsePreviousGroup=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -29,12 +31,11 @@ DisableDirPage=no
 DisableProgramGroupPage=no
 AllowNoIcons=yes
 UsePreviousAppDir=yes
-UsePreviousGroup=yes
 UsePreviousTasks=yes
 LicenseFile={#PackageDir}\LICENSE
 InfoBeforeFile={#PackageDir}\UNSIGNED.txt
 OutputDir={#OutputDir}
-OutputBaseFilename=FocuSD-Island-NSH-{#AppVersion}-win-x64-setup
+OutputBaseFilename=FocuSD-Island-{#AppVersion}-win-x64-setup
 SetupIconFile=..\..\src-tauri\icons\icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -58,6 +59,10 @@ InfoBeforeLabel=该应用和安装器未进行数字签名。仅在确认来源�
 Name: "desktopicon"; Description: "Create a desktop shortcut / 创建桌面快捷方式"; Flags: unchecked
 Name: "autostart"; Description: "Start with Windows / 开机自动启动"; Flags: checkedonce
 
+[InstallDelete]
+; 旧版程序组名带 (NSH) 后缀；不删掉会同时留着两套快捷方式。
+Type: filesandordirs; Name: "{userprograms}\FocuSD Island (NSH)"
+
 [Files]
 ; 根目录仅一个应用 exe，保证现有 zip 更新器不会选中默认 runner 或安装器。
 Source: "{#PackageDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -71,7 +76,7 @@ Source: "{#PackageDir}\UNSIGNED.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 ; 开机自启使用当前用户 Run 键，与宿主托盘菜单的“开机自启”开关共用同一项。
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "FocuSD Island (NSH)"; ValueData: """{app}\{#AppExe}"""; Tasks: autostart; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "FocuSD Island"; ValueData: """{app}\{#AppExe}"""; Tasks: autostart; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"

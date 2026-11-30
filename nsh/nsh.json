@@ -1,7 +1,7 @@
 {
   "name": "FocuSD Island (NSH)",
   "id": "com.focusd.island.nsh",
-  "version": "0.2.2",
+  "version": "4.0.0",
   "build": 1,
   "nsh": "=0.7.2",
   "rust": ".",
@@ -9,7 +9,7 @@
   "appearance": "dark",
   "icon": "assets/icon.png",
   "window": {
-    "title": "FocuSD Island (NSH spike)",
+    "title": "FocuSD Island",
     "frame": "none",
     "transparent": true,
     "level": "aboveDock",

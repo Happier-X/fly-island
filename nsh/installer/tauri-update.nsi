@@ -18,18 +18,20 @@ Unicode true
   !define BridgeVersion "3.6.1"
 !endif
 !ifndef OutFileBase
-  !define OutFileBase "FocuSD-Island-NSH-bridge-${AppVersion}-x64-setup"
+  !define OutFileBase "FocuSD-Island-bridge-${AppVersion}-x64-setup"
 !endif
 
 !define AppName "FocuSD Island"
 !define AppExe "focusd-island-host.exe"
 !define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\com.focusd.island.nsh_is1"
-!define RunValue "FocuSD Island (NSH)"
+!define RunValue "FocuSD Island"
+; 早期版本写入的 Run 值名，迁移时一并清掉。
+!define LegacyRunValue "FocuSD Island (NSH)"
 !define OldInstallDir "$LOCALAPPDATA\fly-island"
 
 Name "${AppName}"
 OutFile "${OutputDir}\${OutFileBase}.exe"
-InstallDir "$LOCALAPPDATA\Programs\FocuSD Island NSH"
+InstallDir "$LOCALAPPDATA\Programs\FocuSD Island"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 VIProductVersion "${BridgeVersion}.0"
@@ -40,7 +42,7 @@ VIAddVersionKey "ProductVersion" "${BridgeVersion}"
 VIAddVersionKey "LegalCopyright" "GPL-3.0"
 
 !define MUI_WELCOMEPAGE_TITLE "FocuSD Island"
-!define MUI_WELCOMEPAGE_TEXT "将安装新的 FocuSD Island（NSH 版）并替换旧的 Tauri 版。$\r$\n$\r$\n旧版的安装文件和开机自启项会被移除，应用数据保留。$\r$\n$\r$\n应用与安装器未做数字签名。"
+!define MUI_WELCOMEPAGE_TEXT "将安装新的 FocuSD Island 并替换旧的 Tauri 版。$\r$\n$\r$\n旧版的安装文件和开机自启项会被移除，应用数据保留。$\r$\n$\r$\n应用与安装器未做数字签名。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -74,8 +76,12 @@ Section "Install"
   ; 迁移：移除旧 Tauri 版的删除残留、开机自启和卸载项。
   ; 先看旧版是否开着开机自启：只有原来开着才给新版也开，不替主人改设置。
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "FocuSD Island"
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${LegacyRunValue}"
+  ${EndIf}
   StrCpy $1 $0
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "FocuSD Island"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${LegacyRunValue}"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\fly-island"
   RMDir /r "${OldInstallDir}"
   Delete "$SMPROGRAMS\fly-island.lnk"
@@ -113,7 +119,7 @@ Section "Install"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${RunValue}" '"$INSTDIR\${AppExe}"'
   ${EndIf}
 
-  WriteRegStr HKCU "${UninstallKey}" "DisplayName" "${AppName} (NSH)"
+  WriteRegStr HKCU "${UninstallKey}" "DisplayName" "${AppName}"
   WriteRegStr HKCU "${UninstallKey}" "DisplayVersion" "${AppVersion}"
   WriteRegStr HKCU "${UninstallKey}" "DisplayIcon" "$INSTDIR\${AppExe}"
   WriteRegStr HKCU "${UninstallKey}" "InstallLocation" "$INSTDIR"
