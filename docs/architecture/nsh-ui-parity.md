@@ -49,16 +49,16 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 2 | 展开外壳 | `IslandShell.css`、`IslandPages.tsx` | `lib.rs::expanded_island` | 外壳完成：30px 圆角卡片、顶部柔光、投影、14px 分区间距，页面区固定高度 + 单一页 panel（见「分页外壳」） |
 | 3 | 页头（标题 / 页点 / 工具按钮） | `IslandHeader.tsx/.css` | `lib.rs::expanded_header` | 完成：单行 `relative` 行，标题与页点从左侧流式排布，工具按钮组 `absolute().left(462)` + `justify_end()` 右对齐，右内边距实测 20.0（两档 DPI） |
 | 4 | 剪贴板列表 | `ClipboardHistoryItemRow`、`ClipboardFilters`、`ClipboardHistoryPanel.css` | `lib.rs::search_and_list` / `history_row` | 视觉对齐完成（见下方逐项表）；四项功能不做 |
-| 5 | 设置页 | `src/components/settings/` | `lib.rs` 设置区 | 待做 |
+| 5 | 设置页 | `src/windows/settings/*` | `lib.rs::settings_content` / `settings_sidebar` | 骨架与分区完成（见下方逐项表）；控件级细节第二批 |
 | 6 | 消息（QQ / 微信 / 邮件） | `IslandMessages*`、`QQNotifications.css` | `qq_ui.rs::panel`、`lib.rs::messages_page` | 视觉对齐完成（见下方逐项表）；邮件阅读整页未移植 |
 | 7 | 电量 | `PeripheralBatteryPanel.css` | `lib.rs::battery_panel` | 视觉对齐完成（见下方逐项表） |
 | 8 | 媒体 | `MusicPlayerPanel.css` | `lib.rs::music_page` | 视觉对齐完成（见下方逐项表）；对照表未移植 |
-| 9 | 歌词 | `CollapsedLyric` | `lyrics_ui.rs` | 待做 |
+| 9 | 歌词 | `LyricsView.css`、`CollapsedLyric.css` | `lyrics_ui.rs` | 视觉对齐完成（见下方逐项表）；入场动画与遮罩未做 |
 | 10 | 翻译 | `src/features/translation/TranslationPanel.css` | `translation_ui.rs` | 视觉对齐完成（见下方逐项表） |
-| 11 | 快捷启动 | `IslandLauncher*` | `launcher_ui.rs` | 待做 |
+| 11 | 快捷启动 | `LauncherView.css` | `launcher_ui.rs` | 视觉对齐完成（见下方逐项表） |
 | 12 | 文件暂存 | `IslandShelf*` | `file_shelf_ui.rs` | 视觉对齐完成（见下方逐项表）；多选条、固定徽标、动量动画未做 |
-| 13 | 截图工具 | `IslandScreenshot*` | `screenshot_ui.rs` / `screenshot_advanced_ui.rs` | 待做 |
-| 14 | 更新提示 | `IslandUpdater*` | `update_ui.rs` | 待做 |
+| 13 | 截图工具 | `ScreenshotSettingsSection.css`、`KeyRecordButton.css` | `screenshot_ui.rs` / `screenshot_advanced_ui.rs` | 视觉对齐完成（见下方逐项表） |
+| 14 | 更新提示 | `UpdatePanel.css` | `update_ui.rs` / `lib.rs::update_settings` | 视觉对齐完成（见下方逐项表）；进度条未做 |
 
 ### 剪贴板页逐项核对（2026-11-30）
 
@@ -231,7 +231,97 @@ Tauri 的规则（`ClipboardHistoryPanel.css`）：`width: 7px`、track 透明�
 | 来源切换 | `.message-sources` 三个分段按钮（QQ / 微信 / 邮件），30 高、12px、选中 `white-a07` + 白字 | 微信与 QQ 上下并列，无切换段 | **未对齐**：NSH 只有两个来源且都能同时显示，加段按钮会与「一屏看全」冲突 |
 | 邮件 | 账户标签 + 列表 + 阅读页（`MailPanel.css` 等） | `mail_ui.rs` 只有连接与列表雏形 | **未移植** |
 
-### 误判更正（2026-12-02）
+### 设置页逐项核对（2026-12-03）
+
+| 项 | Tauri | NSH | 状态 |
+|---|---|---|---|
+| 结构 | 左侧栏 + 右侧单页 | `settings_sidebar` + 单一 `settings_page_body` | 已对齐 |
+| 侧栏底色 | `#111317` | `Color::rgba(0x11,0x13,0x17,255)` | 已对齐（浅色 `#efeeeb`） |
+| 侧栏分隔线 | `1px var(--color-white-a08)` | `.border_r(1)` + `WHITE_A08` | 已对齐 |
+| 侧栏内边距 | `12px 8px 8px` | `.pt(12).px(8).pb(8)` | 已对齐 |
+| 分组间距 | `margin-top: 10px` | 两组之间 `.gap(10)` | 已对齐 |
+| 行高 / 圆角 | `min-height: 30px`、`--corner-md` | `theme::SIDEBAR_ROW_HEIGHT`、`CORNER_MD` | 已对齐（单测钉值） |
+| 行内距 | `gap: 9px`、`padding: 0 10px` | `.gap(9).px(10)` | 已对齐 |
+| 行字色 | `rgba(255,255,255,.72)` | `TEXT_2` | 已对齐 |
+| 选中态 | 左侧 3px 强调条 + 着色 | `absolute` 3×16 圆角条 + `ACCENT` 底 | 已对齐 |
+| 内容列 | `max-width: 600px`、`padding: 14px 20px 20px` | `SETTINGS_PAGE_WIDTH`、`.pt(14).px(20).pb(20)` | 已对齐（单测钉值） |
+| 页序 | general…about，about 单独一组 | `SettingsPage` 枚举与侧栏顺序一致 | 已对齐 |
+| 页面标题 | 页内 18px 标题 | `page_title` 18px / 600 | 已对齐 |
+| 行距 | `--space-md`（8px）分区间、`--space-xl` 行间 | `.gap(theme::SPACE_MD)` | 约等（行间未单独加 16px） |
+
+未对齐项：§窗口尺寸仍是 520×820 固定高（改尺寸属窗口几何，按下单前停手）；控件级细节（开关、下拉、色板、路径选择器）留第二批；「待办」页在 NSH 没有对应数据源，未列出。
+
+### 歌词逐项核对（2026-12-03）
+
+| 项 | Tauri | NSH | 状态 |
+|---|---|---|---|
+| 行数 | 三行（上一行 / 当前 / 译文或下一行） | 同 | 已对齐 |
+| 行距 | `row-gap: 5px` | `.gap(5)` | 已对齐 |
+| 左右留白 | `padding: 0 60px` | `.px(60)` | 已对齐 |
+| 当前行 | 18px / 600 / `--text-1` | 18px / `SEMIBOLD` / `palette().fg` | 已对齐 |
+| 侧行 | 13px / `--text-3` | 13px / `palette().faint` | 已对齐 |
+| 译行 | 13px / `--text-2` | 13px / `TEXT_2` | 已对齐 |
+| 行高 | `1.35` | `LineHeight::Multiple(1.35)` | 已对齐 |
+| 偏移控件 | `.lyrics-offset`：药丸、11px、`rgba(30,30,34,.92)`、`inset 1px white-a08` | 同（`absolute` 右上） | 已对齐（常显而非悬停显示） |
+| 折叠歌词 | 13px / 600 / 1.2 | 13px / `MEDIUM` / 单行截断 | 字重差一档（`MEDIUM` vs `SEMIBOLD`），下一批统一 |
+
+未对齐项：当前行 280ms 上浮淡入（`lyrics-line-in`）与上下遮罩（`mask-image`）未做——前者需要自定义关键帧（`element/style.rs::KEYFRAMES` 只有 Spin/Ping/Pulse/Bounce），要按「保留节点 + 延迟卸载」重做，成本高于收益；后者无 `mask-image` 接口。
+
+### 快捷启动逐项核对（2026-12-03）
+
+| 项 | Tauri | NSH | 状态 |
+|---|---|---|---|
+| 舞台外留白 | `padding: 8px` | `.p(8)` | 已对齐 |
+| 面板 | `#1c1d21`、12px 圆角、`1px white-a12` | 同（浅色 `#f6f7f9`） | 已对齐 |
+| 搜索行 | `padding: 14px 16px`、`gap: 10px`、底部发丝线 | `.pt(14).pb(14).px(16)`、`.gap(10)`、`WHITE_A08` 下边线 | 已对齐 |
+| 输入 | 16px、透明底、占位 `subtle` | 16px、透明、`subtle` | 已对齐 |
+| Esc 键帽 | `11px`、`1px` 边、4px 圆角、`2px 5px` | 同 | 已对齐 |
+| 结果区 | `padding: 6px` | `.p(6)` | 已对齐 |
+| 结果行 | `padding: 7px 10px`、`gap: 11px`、8px 圆角 | 同 | 已对齐 |
+| 图标格 | 28×28 | 28×28 | 已对齐 |
+| 名称 / 副标题 | 14px / 11.5px、1.4 行高 | 同 | 已对齐 |
+| 选中态 | `rgba(255,255,255,.10)` | `WHITE_A10`（浅色 `rgba(0,0,0,.078)`） | 已对齐 |
+| 空态 | `28px 18px`、13px、1.6 行高、居中 | 同 | 已对齐 |
+| 页脚 | `min-height: 34px`、`4px 14px 8px`、11.5px | 同 | 已对齐 |
+| 错误色 | `#ff9aa6` | `DANGER_TEXT` | 已对齐 |
+
+未对齐项：窗口默认尺寸仍为 680×460（Tauri 由前端按结果数调整），改属窗口几何；结果行右侧的类型标签 Tauri 没有，保留。
+
+### 截图工具逐项核对（2026-12-03）
+
+| 项 | Tauri | NSH | 状态 |
+|---|---|---|---|
+| 设置行 | `min-height: 46px`、`padding: 14px 14px`、`gap: --space-xl` | `setting_row` 同 | 已对齐 |
+| 行标签 | 14px / 400 / `--color-text` | 14px / `text_color(dark)` | 已对齐 |
+| 快捷键行 | `grid: 1fr auto`、`padding: 14px` | 同 | 已对齐 |
+| 键帽 | `.key-record-button` 30px 高、`min-width: 64px`、8px 圆角、12px/600、`white-a08` | `key_chip` 同 | 已对齐 |
+| 录制态 | `rgba(120,170,255,.28)` + 白字 | 同 | 已对齐 |
+| 尝试按钮 | `.screenshot-try-button` 32px 药丸、`0 14px`、12px/600、`white-a08` | `try_button` 同 | 已对齐 |
+| 幽灵按钮 | `.screenshot-ghost-button` 32px、`0 12px`、悬停 `white-a10` | `ghost_button` 同 | 已对齐 |
+| 格式控件 | `.screenshot-format-control { width: 150px }` | `.w(150)` | 已对齐 |
+| 色板 | 26×26、7px 圆角、`1px white-a18` 边 | 同（高级面板） | 已对齐 |
+| 工具键格 | 13px 标签 + 键帽 | 标签 11px | 未对齐（仍用 11px，下一批改 13px） |
+| 工具条 chips | `.screenshot-toolbar-chip` 26px 高、7px 圆角、12px/600、关 `rgba(255,255,255,.045)` 文字 40% | `chip` 同 | 已对齐 |
+| 错误行 | `padding: 0 14px 14px`、12px、`#ff9aa9` | 同（`DANGER_TEXT`） | 已对齐 |
+| OCR 提示 | 11px 弱色 | `TEXT_3` 11px | 已对齐 |
+
+未对齐项：选择目录按钮（Tauri 有系统文件夹选择器，NSH 目前只输入路径）；OCR 语言下拉仍是药丸组；键位录制借用 1×1 隐藏输入框承接焦点，Tauri 是按钮自身聚焦。
+
+### 更新提示逐项核对（2026-12-03）
+
+| 项 | Tauri | NSH | 状态 |
+|---|---|---|---|
+| 结构 | About 页首行是整行按钮，图标 + 标题 + 10px 细节 | `update_row` 同 | 已对齐 |
+| 行内距 | `padding: 12px 16px` | 同 | 已对齐 |
+| 悬停 | 整行 `white-a06` | `.hover(WHITE_A06)` | 已对齐 |
+| 忙碌图标 | `--color-sky` + 旋转 | `SKY`（未旋转，见下） | 色已对齐 |
+| 错误文字 | `#ffd8df`（10–11px） | `Color::rgba(0xff,0xd8,0xdf,255)` | 已对齐 |
+| 细节字号 | `10px`、1.4 行高 | 同 | 已对齐 |
+| 文案 | 前端 i18n | 移入 `locales/*.yml`（`update_*`） | 已对齐（原来硬编码中文） |
+
+未对齐项：下载进度条（`.update-panel__track`）未做——`update::download_and_stage` 目前不回报字节进度；忙碌图标不旋转（`Spin` 关键帧只对已挂载元素生效，需改结构，留后）。
+
+## 误判更正（2026-12-02）
 
 前几轮把几条本来能做的写成了「做不到」，都在这一轮改掉了。记下查过的位置，避免再犯：
 
@@ -289,10 +379,19 @@ Tauri 的展开岛是「页头 + 单一页 panel」：`IslandPages.tsx` 里每�
 - 收起、展开、页头三处按上表重写；旧的文字按钮 `EN / ⚙ / ^` 换成图标，`复制 / 收藏` 等页内文字按钮留到各页时改。
 - 删掉随之失效的 `ai_dot`、`divider`（新代码内联了它们）。
 
+## 功能差异（不是视觉未对齐）
+
+以下三项在 Tauri 有完整实现，NSH 侧缺少对应的数据或交互，属于功能差异，不计入视觉对齐清单：
+
+- **通知时间显示**：QQ / 微信通知的 `created_at` 是 WinRT 的 100ns 计数，要显示成本地时间还需按宿主时区换算，目前直接省略时间行。
+- **消息来源分段按钮**：Tauri 的通知页按来源分段（QQ / 微信），NSH 是双源同屏，切分段会把另一来源藏起来，与现有布局冲突，因此不做分段按钮。
+- **邮件阅读整页**：QQ 邮箱的正文阅读页未移植，NSH 只有邮件提醒列表与未读角标。
+
 ## 已知差异与取舍
 
 - **模糊与玻璃**：nsh-core 0.7.2 有 `backdrop_blur`，但宿主窗口目前不透明、也没有做 backdrop 采样，本轮只用渐变 + 投影模拟材质。真正的毛玻璃需要改窗口属性，属于行为改动，留到单独一轮。
 - **字体**：`FONT_UI` 已定义但还没全局应用，页面会在改造时逐块接上，避免一次性改变所有文案的换行。
+- **设置窗口尺寸**：Tauri 的设置窗口随内容自适应，NSH 侧仍是固定 520×820；改尺寸属于窗口几何，留到专门一轮，现按 600px 内容列 + 侧栏排版，窗口更窄时右列被裁的是内容而不是布局。
 - **页点数量**：Tauri 默认 6 个（待办 / 音乐 / 剪贴板 / 暂存 / 翻译 / 电量），NSH 有 6 个（剪贴板 / 暂存 / 翻译 / 音乐 / 电量 / 消息）。多出的消息页点在 Tauri 里没有对应物，样式已逐项对齐 `.dot-button`，是唯一保留的结构差异。
 - **渐变与滤镜**：样式 API 没有线性渐变、`filter: blur` 与 `grayscale`，凡 Tauri 靠它们做材质的地方（面板底、封面光晕、缺失文件降饱和、唱片纹路）都用单色或描边近似，逐页表里已逐条注明。
 - **图标**：`icons.rs` 由 lucide 生成后带 `#[allow(dead_code)]`，未用到的图标会在对应页面接上后消失。
@@ -400,7 +499,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File nsh/scripts/capture-window.p
 - DPI 说明：本机没有 100% 缩放的显示器，逻辑基准按 620×420 / 320×40 记录，不拍 100% 档。125% 档窗口 775×525 物理像素（= 620×420 逻辑），150% 档 930×630（= 620×420 逻辑），两者都是 DPI-aware 抓图，缩放已验证。
 - 逐屏与 Tauri 版并排比对：外壳三屏已用同一套方式确认（下表的实测值）。
 - 主题常量单测（2026-12-02）：`nsh/src/ui/theme.rs` 与 `nsh/src/ui/scrollbar.rs` 里的 `#[cfg(test)]` 模块把圆角、字号、扩展宽度、内边距、文本/按钮/电量色、面板投影与滚动条主题逐条钉在它们读自的 Tauri 样式表数值上，值一漂移测试就失败。运行：`cargo test --manifest-path nsh/Cargo.toml`（128 项通过）。
-- 翻译 / 音乐 / 电量 / 消息四屏本轮按源码逐项对齐，没有新增截图；视觉验收留到四屏之后的统一抓图（收起 / 展开 / 任一页，125%）。
+- 翻译 / 音乐 / 电量 / 消息四屏按源码逐项对齐，没有新增截图；视觉验收留到统一抓图（收起 / 展开 / 任一页，125%）。
+- 设置 / 歌词 / 快捷启动 / 截图 / 更新五屏（2026-12-03）同样按源码落值：`theme.rs` 新增 `SIDEBAR_WIDTH`、`SIDEBAR_ROW_HEIGHT`、`SETTINGS_PAGE_WIDTH` 三个常量并有单测钉值；`cargo test --manifest-path nsh/Cargo.toml` 130 项通过。
+- 更新提示的状态文案从硬编码中文移入 `locales/zh-CN.yml` 与 `en.yml`（`update_checking` / `update_latest` / `update_found` / `update_no_endpoint` / `update_downloading` / `update_applied` / `update_signed_note` / `update_unsigned_note`）。
 
 ### 窗口尺寸与 DPI 契约（实测）
 

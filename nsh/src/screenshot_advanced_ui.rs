@@ -9,7 +9,7 @@ use nsh_core::{element::input, prelude::*, Color};
 
 use crate::palette;
 use crate::screenshot::{self, TOOL_KEY_FIELDS, TOOL_KEY_LABELS, UI_SCALES};
-use crate::screenshot_ui::{persist, pill, ScreenshotSettingsState};
+use crate::screenshot_ui::{chip, persist, ScreenshotSettingsState};
 
 pub fn advanced_section(state: ScreenshotSettingsState, dark: Signal<bool>) -> impl IntoElement {
     view()
@@ -93,7 +93,7 @@ fn name_style_row(state: ScreenshotSettingsState, dark: Signal<bool>) -> impl In
         .items_center()
         .gap(px(5.0))
         .child(row_label(move || t!("island.screenshot_name_style"), dark))
-        .child(pill(
+        .child(chip(
             move || t!("island.screenshot_name_datetime"),
             Rc::new(move || state.name_style.get() == "datetime"),
             move || {
@@ -102,7 +102,7 @@ fn name_style_row(state: ScreenshotSettingsState, dark: Signal<bool>) -> impl In
             },
             dark,
         ))
-        .child(pill(
+        .child(chip(
             move || t!("island.screenshot_name_timestamp"),
             Rc::new(move || state.name_style.get() == "timestamp"),
             move || {
@@ -111,7 +111,7 @@ fn name_style_row(state: ScreenshotSettingsState, dark: Signal<bool>) -> impl In
             },
             dark,
         ))
-        .child(pill(
+        .child(chip(
             move || t!("island.screenshot_name_date"),
             Rc::new(move || state.name_style.get() == "date"),
             move || {
@@ -134,7 +134,7 @@ fn ui_scale_row(state: ScreenshotSettingsState, dark: Signal<bool>) -> impl Into
                 .iter()
                 .copied()
                 .map(|value| {
-                    pill(
+                    chip(
                         move || {
                             if value == "auto" {
                                 t!("island.screenshot_ui_auto")
@@ -165,9 +165,11 @@ fn color_cell(
         .gap(px(3.0))
         .child(
             view()
-                .h(px(16.0))
-                .w(px(66.0))
-                .rounded(px(4.0))
+                .h(px(26.0))
+                .w(px(26.0))
+                .rounded(px(7.0))
+                .border(px(1.0))
+                .border_color(crate::ui::theme::WHITE_A18)
                 .bg(move || preview_color(state, index, dark)),
         )
         .child(
@@ -298,7 +300,7 @@ fn slot_toggle(
 ) -> impl IntoElement {
     let key = slot.key();
     let label = slot.label();
-    pill(
+    chip(
         move || label.to_string(),
         Rc::new(move || {
             !state

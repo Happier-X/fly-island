@@ -6,10 +6,12 @@ use nsh_core::{
     desktop::{DisplayId, WindowAttributes, WindowFrameStyle, WindowKind, WindowLevel, WindowPosition},
     element::{input, scroll},
     prelude::*,
+    Color, LineHeight,
 };
 
 use crate::launcher::{self, hotkey::NavAction, LauncherResult, ResultKind, SearchEngine};
 use crate::palette;
+use crate::ui::theme;
 use crate::translation_ui::{is_modifier_key, shortcut_label};
 
 #[derive(Clone, Copy)]
@@ -193,172 +195,272 @@ pub fn launcher_window(
     }
     window.content(move || content(state, settings, dark))
 }
+/// `LauncherView.css`: an 8px transparent stage around a 12px panel, a 16px search line over a
+/// hairline, the results in a 6px frame, and a 34px key-hint footer.
 fn content(state: LauncherState, _settings: LauncherSettingsState, dark: Signal<bool>) -> impl IntoElement {
+    let surface_color = move || {
+        if dark.get() {
+            Color::rgba(0x1c, 0x1d, 0x21, 255)
+        } else {
+            Color::rgba(0xf6, 0xf7, 0xf9, 255)
+        }
+    };
+    let muted_color = move || {
+        if dark.get() {
+            theme::TEXT_2
+        } else {
+            Color::rgba(0x40, 0x43, 0x4d, 255)
+        }
+    };
+    let subtle_color = move || {
+        if dark.get() {
+            Color::rgba(242, 241, 237, 107)
+        } else {
+            Color::rgba(0x51, 0x56, 0x62, 255)
+        }
+    };
+    let fg_color = move || {
+        if dark.get() {
+            Color::rgba(0xf2, 0xf1, 0xed, 255)
+        } else {
+            Color::rgba(0x1b, 0x1d, 0x24, 255)
+        }
+    };
+    let line_color = move || {
+        if dark.get() {
+            theme::WHITE_A12
+        } else {
+            Color::rgba(0, 0, 0, 41)
+        }
+    };
     view()
-        .flex_1()
         .w_full()
         .h_full()
-        .overflow_hidden()
-        .rounded(px(12.0))
-        .border(px(1.0))
-        .border_color(move || palette(dark.get()).border)
-        .bg(move || palette(dark.get()).bg)
-        .text_color(move || palette(dark.get()).fg)
-        .p(px(12.0))
-        .flex_col()
-        .gap(px(8.0))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .h(px(38.0))
-                .child(
-                    text("⌕")
-                        .text_size(px(20.0))
-                        .text_color(move || palette(dark.get()).muted),
-                )
-                .child(
-                    input()
-                        .value(move || state.query.get())
-                        .placeholder(move || t!("island.launcher_placeholder"))
-                        .placeholder_color(move || palette(dark.get()).faint)
-                        .text_color(move || palette(dark.get()).fg)
-                        .bg(move || palette(dark.get()).input)
-                        .h(px(36.0))
-                        .flex_1()
-                        .submit_behavior(SubmitBehavior::Submit)
-                        .px(px(10.0))
-                        .rounded(px(8.0))
-                        .text_size(px(15.0))
-                        .auto_focus(true)
-                        .on_change(move |text: &str| {
-                            state.query.set(text.to_string());
-                            state.error.set(String::new());
-                        })
-                        .on_submit(move |_text: &str| open_selected(state)),
-                )
-                .child(
-                    text("Esc")
-                        .px(px(6.0))
-                        .py(px(2.0))
-                        .rounded(px(5.0))
-                        .bg(move || palette(dark.get()).input)
-                        .text_size(px(9.0))
-                        .text_color(move || palette(dark.get()).faint),
-                ),
-        )
+        .p(px(8.0))
         .child(
             view()
                 .flex_1()
                 .min_h(px(0.0))
                 .w_full()
+                .flex_col()
+                .overflow_hidden()
+                .rounded(px(theme::CORNER_XL))
+                .border(px(1.0))
+                .border_color(line_color)
+                .bg(surface_color)
+                .text_color(fg_color)
+                .child(
+                    view()
+                        .flex_shrink(0.0)
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.0))
+                        .pt(px(14.0))
+                        .pb(px(14.0))
+                        .px(px(16.0))
+                        .border_b(px(1.0))
+                        .border_color(move || {
+                            if dark.get() {
+                                theme::WHITE_A08
+                            } else {
+                                Color::rgba(0, 0, 0, 26)
+                            }
+                        })
+                        .child(crate::ui::widgets::icon(crate::ui::icons::SEARCH, 18.0))
+                        .child(
+                            input()
+                                .value(move || state.query.get())
+                                .placeholder(move || t!("island.launcher_placeholder"))
+                                .placeholder_color(subtle_color)
+                                .text_color(fg_color)
+                                .bg(Color::rgba(0, 0, 0, 0))
+                                .h(px(24.0))
+                                .flex_1()
+                                .submit_behavior(SubmitBehavior::Submit)
+                                .text_size(px(16.0))
+                                .auto_focus(true)
+                                .on_change(move |value: &str| {
+                                    state.query.set(value.to_string());
+                                    state.error.set(String::new());
+                                })
+                                .on_submit(move |_value: &str| open_selected(state)),
+                        )
+                        .child(
+                            text("Esc")
+                                .flex_shrink(0.0)
+                                .px(px(5.0))
+                                .py(px(2.0))
+                                .rounded(px(4.0))
+                                .border(px(1.0))
+                                .border_color(line_color)
+                                .text_size(px(11.0))
+                                .text_color(muted_color),
+                        ),
+                )
                 .child(
                     scroll()
                         .flex_1()
                         .min_h(px(0.0))
-                        .scrollbar(false)
-                        .child(list_body(state, dark)),
-                ),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(10.0))
-                .pb(px(4.0))
-                .child(
-                    text(move || t!("island.launcher_hint"))
-                        .text_size(px(10.0))
-                        .text_color(move || palette(dark.get()).faint),
+                        .w_full()
+                        .child(
+                            view()
+                                .flex_col()
+                                .w_full()
+                                .p(px(6.0))
+                                .child(list_body(state, dark, muted_color, subtle_color, fg_color)),
+                        ),
                 )
-                .child(view().flex_1())
                 .child(
-                    text(move || {
-                        if !state.error.get().is_empty() {
-                            state.error.get()
-                        } else if state.loading.get() {
-                            t!("island.launcher_indexing")
-                        } else {
-                            String::new()
-                        }
-                    })
-                    .truncate()
-                    .text_size(px(10.0))
-                    .text_color(move || if !state.error.get().is_empty() { palette(dark.get()).warning } else { palette(dark.get()).faint }),
+                    view()
+                        .flex_shrink(0.0)
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.0))
+                        .min_h(px(34.0))
+                        .pt(px(4.0))
+                        .pb(px(8.0))
+                        .px(px(14.0))
+                        .text_size(px(11.5))
+                        .text_color(subtle_color)
+                        .child(
+                            text(move || t!("island.launcher_hint"))
+                                .truncate()
+                                .text_color(subtle_color),
+                        )
+                        .child(
+                            text(move || {
+                                if !state.error.get().is_empty() {
+                                    state.error.get()
+                                } else if state.loading.get() {
+                                    t!("island.launcher_indexing")
+                                } else {
+                                    String::new()
+                                }
+                            })
+                            .truncate()
+                            .text_color(move || {
+                                if state.error.get().is_empty() {
+                                    subtle_color()
+                                } else {
+                                    theme::DANGER_TEXT
+                                }
+                            }),
+                        ),
                 ),
         )
 }
-fn list_body(state: LauncherState, dark: Signal<bool>) -> impl IntoElement {
+
+fn list_body(
+    state: LauncherState,
+    dark: Signal<bool>,
+    muted_color: impl Fn() -> Color + Copy + 'static,
+    subtle_color: impl Fn() -> Color + Copy + 'static,
+    fg_color: impl Fn() -> Color + Copy + 'static,
+) -> impl IntoElement {
     view()
         .flex_col()
-        .gap(px(2.0))
+        .w_full()
         .child(when(move || state.query.get().trim().is_empty(), move || {
             text(move || t!("island.launcher_empty"))
-                .text_size(px(12.0))
-                .text_color(move || palette(dark.get()).faint)
-                .py(px(24.0))
-                .items_center()
+                .w_full()
+                .py(px(28.0))
+                .px(px(18.0))
+                .text_size(px(13.0))
+                .line_height(LineHeight::Multiple(1.6))
+                .text_color(muted_color)
+                .text_center()
         }))
         .child(when(
             move || !state.query.get().trim().is_empty() && state.results.get().is_empty(),
             move || {
-                text(move || if state.loading.get() { t!("island.launcher_indexing") } else { t!("island.launcher_no_results") })
-                    .text_size(px(12.0))
-                    .text_color(move || palette(dark.get()).faint)
-                    .py(px(24.0))
-                    .items_center()
+                text(move || {
+                    if state.loading.get() {
+                        t!("island.launcher_indexing")
+                    } else {
+                        t!("island.launcher_no_results")
+                    }
+                })
+                .w_full()
+                .py(px(28.0))
+                .px(px(18.0))
+                .text_size(px(13.0))
+                .line_height(LineHeight::Multiple(1.6))
+                .text_color(muted_color)
+                .text_center()
             },
         ))
         .child(each(state.results, |result| result.id.clone(), move |result, index| {
-            result_row(state, result, index, dark)
+            result_row(state, result, index, dark, muted_color, subtle_color, fg_color)
         }))
 }
 
+/// `.launcher-result`: a 28px icon cell, a 14px name over an 11.5px subtitle, 7px/10px padding.
 fn result_row(
     state: LauncherState,
     result: ReadSignal<LauncherResult>,
     index: ReadSignal<usize>,
     dark: Signal<bool>,
+    muted_color: impl Fn() -> Color + Copy + 'static,
+    subtle_color: impl Fn() -> Color + Copy + 'static,
+    fg_color: impl Fn() -> Color + Copy + 'static,
 ) -> impl IntoElement {
     let snapshot = result.get();
     let result_for_press = snapshot.clone();
     let glyph = match snapshot.kind {
-        ResultKind::Web => "◎",
-        ResultKind::File => "▤",
-        ResultKind::App => "▣",
+        ResultKind::Web => crate::ui::icons::LANGUAGES,
+        ResultKind::File => crate::ui::icons::FILE_TEXT,
+        ResultKind::App => crate::ui::icons::MUSIC,
     };
     view()
+        .w_full()
         .flex_row()
         .items_center()
-        .gap(px(8.0))
-        .px(px(8.0))
-        .py(px(5.0))
-        .rounded(px(7.0))
-        .bg(move || if state.selected.get() == index.get() as i64 { palette(dark.get()).row } else { palette(dark.get()).bg })
+        .gap(px(11.0))
+        .px(px(10.0))
+        .py(px(7.0))
+        .rounded(px(theme::CORNER_MD))
+        .bg(move || {
+            if state.selected.get() == index.get() as i64 {
+                if dark.get() {
+                    theme::WHITE_A10
+                } else {
+                    Color::rgba(0, 0, 0, 20)
+                }
+            } else {
+                Color::rgba(0, 0, 0, 0)
+            }
+        })
         .on_mouse_enter(move |_event: &MouseEvent| state.selected.set(index.get() as i64))
         .on_press(move || open_result(state, &result_for_press))
         .child(
-            text(glyph)
-                .w(px(22.0))
-                .text_size(px(15.0))
-                .text_color(move || palette(dark.get()).muted),
+            view()
+                .w(px(28.0))
+                .h(px(28.0))
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .child(crate::ui::widgets::icon(glyph, 18.0)),
         )
         .child(
             view()
                 .flex_col()
                 .flex_1()
+                .min_w(px(0.0))
+                .gap(px(1.0))
                 .child(
                     text(move || result.get().name)
                         .truncate()
-                        .text_size(px(13.0))
-                        .text_color(move || palette(dark.get()).fg),
+                        .text_size(px(14.0))
+                        .line_height(LineHeight::Multiple(1.4))
+                        .text_color(fg_color),
                 )
                 .child(
                     text(move || result.get().subtitle)
                         .truncate()
-                        .text_size(px(9.5))
-                        .text_color(move || palette(dark.get()).faint),
+                        .text_size(px(11.5))
+                        .line_height(LineHeight::Multiple(1.4))
+                        .text_color(subtle_color),
                 ),
         )
         .child(
@@ -367,10 +469,12 @@ fn result_row(
                 ResultKind::File => t!("island.launcher_file"),
                 ResultKind::App => t!("island.launcher_app"),
             })
-            .text_size(px(9.0))
-            .text_color(move || palette(dark.get()).faint),
+            .flex_shrink(0.0)
+            .text_size(px(11.0))
+            .text_color(muted_color),
         )
 }
+
 fn shortcut_conflict(_settings: LauncherSettingsState, translation_shortcut: Signal<String>, label: &str) -> Option<String> {
     if label == translation_shortcut.get_untracked() {
         return Some(t!("island.shortcut_owner_translation"));
