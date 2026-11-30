@@ -8,6 +8,9 @@ island:
   toggle: Show or hide the island
   show: Show island
   quit: Quit
+  general: General
+  music: Music
+  close: Close settings
   settings: Settings
   theme: Appearance
   dark: Dark
@@ -149,6 +152,17 @@ island:
   shelf_empty: Drop files here
   shelf_empty_note: Paths only; files are not copied
   shelf_drop_hint: Release to add
+  battery_title: Device battery
+  battery_count: "{count} devices"
+  battery_reading: Reading…
+  battery_empty_title: No peripheral battery found
+  battery_empty_hint: Bluetooth or wireless mice, keyboards and headsets show up here once they connect and report a level. Devices that cannot be read are left out.
+  battery_kind_mouse: Mouse
+  battery_kind_keyboard: Keyboard
+  battery_kind_headset: Headset
+  battery_kind_receiver: Wireless receiver
+  battery_kind_other: Other device
+  shelf_slot: Room for more
   shelf_add: Add
   shelf_search: Search files
   shelf_retry: Retry
@@ -158,10 +172,18 @@ island:
   shelf_open: Open
   shelf_reveal: Show
   shelf_show_count: Show file count when collapsed
-  update_title: Updates
-  update_endpoint_placeholder: Manifest URL (empty disables)
-  update_check: Check for updates
-  update_install: Download and restart
+  update_checking: "Checking for updates…"
+  update_latest: "You are up to date"
+  update_found: "Version %{version} is available"
+  update_no_endpoint: "No update endpoint configured"
+  update_downloading: "Downloading and verifying the update…"
+  update_applied: "Update applied, restarting"
+  update_signed_note: "The manifest carries a signature, but no public key is configured, so it was not verified"
+  update_unsigned_note: "Unsigned package: only SHA-256 is verified; SmartScreen may warn"
+  update_title: "Updates"
+  update_endpoint_placeholder: "Manifest URL (empty disables)"
+  update_check: "Check for updates"
+  update_install: "Download and restart"
   shelf_no_match: No matching files
   shelf_remove_selected: Remove %{count}
   shelf_clear: Clear
@@ -186,6 +208,9 @@ island:
   translation_auto: Auto
   translation_zh_en: ZH → EN
   translation_en_zh: EN → ZH
+  translation_target_auto: Bilingual
+  translation_target_zh_en: English
+  translation_target_en_zh: Chinese
   translation_source: Source
   translation_result: Translation
   translation_paste: Clipboard

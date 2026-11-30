@@ -8,6 +8,9 @@ island:
   toggle: 显示或收起岛屿
   show: 显示岛屿
   quit: 退出
+  general: 常规
+  music: 音乐
+  close: 关闭设置
   settings: 设置
   theme: 外观
   dark: 深色
@@ -149,6 +152,17 @@ island:
   shelf_empty: 把文件拖到这里
   shelf_empty_note: 只保存路径，不复制文件
   shelf_drop_hint: 松开以加入
+  battery_title: 外设电量
+  battery_count: "{count} 个设备"
+  battery_reading: 正在读取…
+  battery_empty_title: 没有读到外设电量
+  battery_empty_hint: 蓝牙或无线键鼠、耳机连接并上报电量后，会显示在这里。读不到的设备不会显示。
+  battery_kind_mouse: 鼠标
+  battery_kind_keyboard: 键盘
+  battery_kind_headset: 耳机
+  battery_kind_receiver: 无线接收器
+  battery_kind_other: 其他外设
+  shelf_slot: 还能再放
   shelf_add: 添加
   shelf_search: 搜索文件
   shelf_retry: 重试
@@ -158,10 +172,18 @@ island:
   shelf_open: 打开
   shelf_reveal: 定位
   shelf_show_count: 折叠条显示文件数量
-  update_title: 自动更新
-  update_endpoint_placeholder: 更新清单 URL（留空关闭）
-  update_check: 检查更新
-  update_install: 下载并重启
+  update_checking: "正在检查更新…"
+  update_latest: "已是最新版本"
+  update_found: "发现新版本 %{version}"
+  update_no_endpoint: "未配置更新地址"
+  update_downloading: "正在下载并校验更新…"
+  update_applied: "更新已应用，正在重启"
+  update_signed_note: "清单含签名字段，但当前未配置公钥，签名未验证"
+  update_unsigned_note: "未签名包：只校验 SHA-256；Windows SmartScreen 可能提示"
+  update_title: "自动更新"
+  update_endpoint_placeholder: "更新清单 URL（留空关闭）"
+  update_check: "检查更新"
+  update_install: "下载并重启"
   shelf_no_match: 没有匹配的文件
   shelf_remove_selected: 移除 %{count} 项
   shelf_clear: 清空
@@ -186,6 +208,9 @@ island:
   translation_auto: 自动
   translation_zh_en: 中 → 英
   translation_en_zh: 英 → 中
+  translation_target_auto: 双语
+  translation_target_zh_en: 英语
+  translation_target_en_zh: 中文
   translation_source: 原文
   translation_result: 译文
   translation_paste: 剪贴板

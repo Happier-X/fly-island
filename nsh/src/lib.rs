@@ -29,6 +29,7 @@ mod file_shelf_media;
 pub mod file_shelf_drag;
 pub mod file_shelf_picker;
 mod file_shelf_ui;
+mod ui;
 pub mod focus;
 #[cfg(feature = "embedded")]
 pub mod embedded;
@@ -40,7 +41,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use nsh_core::{element::input, prelude::*, Color};
+use nsh_core::{element::input, prelude::*, Color, LineHeight};
 
 use ai::{AgentSession, AgentState, AiSnapshot};
 use battery::PeripheralBatteryDevice;
@@ -49,6 +50,20 @@ use launcher_ui::{LauncherSettingsState, LauncherState};
 use lyrics_ui::LyricsState;
 use translation_ui::{TranslationSettings, TranslationState};
 use media::MediaState;
+use ui::{icons, theme, widgets};
+
+/// The pages the expanded island can show, one at a time. Tauri's set also has
+/// `todo` (the default there) and `settings`; NSH has no todo data and opens
+/// settings inside the card, so its dots are this list.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IslandPage {
+    Clipboard,
+    Shelf,
+    Translation,
+    Music,
+    Battery,
+    Messages,
+}
 
 #[cfg(feature = "embedded")]
 fn wechat_set_enabled(enabled: bool) {
@@ -111,10 +126,12 @@ pub(crate) fn request_file_pick() {
 pub(crate) fn request_file_pick() {}
 
 
-const COLLAPSED_WIDTH: f32 = 320.0;
-const COLLAPSED_HEIGHT: f32 = 40.0;
-const EXPANDED_WIDTH: f32 = 620.0;
-const EXPANDED_HEIGHT: f32 = 420.0;
+// The standalone build sizes its window with these; the embedded host keeps its own copy
+// in `host/src/island.rs`, so they read as unused there.
+#[allow(dead_code)] const COLLAPSED_WIDTH: f32 = 320.0;
+#[allow(dead_code)] const COLLAPSED_HEIGHT: f32 = 40.0;
+#[allow(dead_code)] const EXPANDED_WIDTH: f32 = 620.0;
+#[allow(dead_code)] const EXPANDED_HEIGHT: f32 = 420.0;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Palette {
@@ -132,30 +149,32 @@ pub(crate) struct Palette {
 }
 
 pub(crate) fn palette(dark: bool) -> Palette {
+    // The dark side is the Tauri island's own palette (`src/styles/tokens.css`); a light island
+    // keeps the same alphas over a paper surface.
     if dark {
         Palette {
-            bg: rgba(0x1B1D21F2).into(),
-            fg: white().into(),
-            muted: rgba(0xFFFFFF99).into(),
-            faint: rgba(0xFFFFFF59).into(),
-            border: rgba(0xFFFFFF1F).into(),
-            row: rgba(0xFFFFFF14).into(),
-            input: rgba(0xFFFFFF1A).into(),
-            accent: rgb(0x6ABF9B).into(),
-            running: rgb(0x5B9CF5).into(),
-            warning: rgb(0xE5A84A).into(),
-            success: rgb(0x4CB782).into(),
+            bg: theme::ISLAND_BG,
+            fg: theme::TEXT_1,
+            muted: theme::TEXT_2,
+            faint: theme::TEXT_3,
+            border: theme::WHITE_A08,
+            row: theme::WHITE_A04,
+            input: theme::WHITE_A06,
+            accent: theme::ACCENT,
+            running: Color::rgba(91, 156, 245, 255),
+            warning: theme::WARNING,
+            success: theme::SUCCESS,
         }
     } else {
         Palette {
-            bg: rgba(0xF7F7F5F2).into(),
+            bg: rgba(0xF7F7F5FF).into(),
             fg: rgb(0x1B1D21).into(),
-            muted: rgba(0x1B1D2199).into(),
-            faint: rgba(0x1B1D2159).into(),
-            border: rgba(0x00000024).into(),
-            row: rgba(0x0000000F).into(),
+            muted: rgba(0x1B1D21AE).into(),
+            faint: rgba(0x1B1D218A).into(),
+            border: rgba(0x00000014).into(),
+            row: rgba(0x0000000A).into(),
             input: rgba(0x0000000F).into(),
-            accent: rgb(0x3A8F72).into(),
+            accent: rgb(0x2E86B8).into(),
             running: rgb(0x2F6FD0).into(),
             warning: rgb(0xB57616).into(),
             success: rgb(0x2E8B62).into(),
@@ -164,6 +183,7 @@ pub(crate) fn palette(dark: bool) -> Palette {
 }
 
 #[derive(Clone, Copy)]
+#[allow(dead_code)]
 struct AiState {
     enabled: Signal<bool>,
     snapshot: Signal<AiSnapshot>,
@@ -209,8 +229,10 @@ fn native(registry: &mut Registry) {
 /// The island root: capsule, clipboard history and settings.
 #[component]
 pub fn App() -> impl IntoElement {
+    ui::scrollbar::install();
     let expanded = signal(false);
     let settings_open = signal(false);
+    let settings_page = signal(SettingsPage::General);
     let query = signal(String::new());
     let saved = preferences::load();
     let dark = signal(saved.dark);
@@ -434,8 +456,7 @@ pub fn App() -> impl IntoElement {
     let lyrics = lyrics_ui::start(media_state, lyrics_folder, lyrics_online, lyrics_chinese);
 
     translation::hotkey::start(&saved.translation_shortcut, saved.translation_enabled);
-    let island_page = signal(false);
-    let shelf_page = signal(false);
+    let page = signal(IslandPage::Clipboard);
 
     #[cfg(feature = "embedded")]
     {
@@ -445,7 +466,7 @@ pub fn App() -> impl IntoElement {
             .collect();
         if !paths.is_empty() {
             file_shelf_ui::add_dropped(shelf, paths);
-            shelf_page.set(true);
+            page.set(IslandPage::Shelf);
             window::set_expanded(expanded, true);
         }
     }
@@ -458,10 +479,10 @@ pub fn App() -> impl IntoElement {
         let _ = launcher_dirty.get();
         save_settings(settings_state);
     });
-    effect(move || translation_active.set(translation.open.get() || island_page.get()));
+    effect(move || translation_active.set(translation.open.get() || page.get() == IslandPage::Translation));
     effect(move || {
-        if island_page.get() && !translation_settings.enabled.get() {
-            island_page.set(false);
+        if page.get() == IslandPage::Translation && !translation_settings.enabled.get() {
+            page.set(IslandPage::Clipboard);
         }
     });
     effect(move || {
@@ -479,7 +500,7 @@ pub fn App() -> impl IntoElement {
     embedded::start(expanded, settings_open);
 
     effect(move || {
-        if shelf_page.get() {
+        if page.get() == IslandPage::Shelf {
             file_shelf_ui::refresh(shelf);
         }
     });
@@ -488,8 +509,7 @@ pub fn App() -> impl IntoElement {
     {
         let shelf_state = shelf;
         let expanded_signal = expanded;
-        let shelf_page_signal = shelf_page;
-        let island_page_signal = island_page;
+        let page_signal = page;
         spawn(async move {
             loop {
                 timer(Duration::from_millis(80)).await;
@@ -507,8 +527,7 @@ pub fn App() -> impl IntoElement {
                     continue;
                 }
                 file_shelf_ui::add_dropped(shelf_state, paths);
-                shelf_page_signal.set(true);
-                island_page_signal.set(false);
+                page_signal.set(IslandPage::Shelf);
                 shelf_state.dropping.set(true);
                 if !expanded_signal.get_untracked() {
                     window::set_expanded(expanded_signal, true);
@@ -522,13 +541,14 @@ pub fn App() -> impl IntoElement {
     view()
         .flex_1()
         .items_center()
+        .justify_center()
         .child(when(expanded, move || {
-            expanded_island(expanded, settings_open, island_page, shelf_page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, wechat, wechat_enabled, qq, qq_enabled)
+            expanded_island(expanded, settings_open, page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, read_batteries.clone(), wechat, wechat_enabled, qq, qq_enabled)
         }))
         .child(when(move || !expanded.get(), move || {
             collapsed_island(expanded, shelf, shelf_show_count, items, dark, ai_state, media_state, lyrics)
         }))
-        .child(settings_window(settings_open, settings_state, items, media_state))
+        .child(settings_window(settings_open, settings_state, items, media_state, settings_page))
         .child(translation_ui::translation_window(translation, translation_settings, settings_open, dark))
         .child(when(move || launcher.open.get(), move || launcher_ui::launcher_window(launcher, launcher_settings, dark)))
 }
@@ -542,61 +562,109 @@ fn collapsed_island(
     ai: AiState,
     media_state: Signal<Option<MediaState>>,
     lyrics: LyricsState,
-   ) -> impl IntoElement {
+) -> impl IntoElement {
+    let pulse_color = move || {
+        if !ai.enabled.get() {
+            return theme::PULSE;
+        }
+        ai_state_color(palette(dark.get()), ai.snapshot.get().state())
+    };
     view()
-        .bg(move || palette(dark.get()).bg)
-        .border(px(1.0))
-        .border_color(move || palette(dark.get()).border)
-        .rounded(px(18.0))
-        .overflow_hidden()
+        .relative()
+        .w(px(theme::COLLAPSED_WIDTH))
+        .h(px(theme::COLLAPSED_HEIGHT))
+        .min_w(px(0.0))
         .flex_row()
         .items_center()
-        .gap(px(10.0))
-        .px(px(16.0))
-        .h(px(COLLAPSED_HEIGHT))
-        .w(px(COLLAPSED_WIDTH))
-        .child(view().w(px(8.0)).h(px(40.0)).window_drag(true))
-        .child(ai_dot(dark, ai))
+        .rounded(px(theme::COLLAPSED_RADIUS))
+        .overflow_hidden()
+        .bg(move || palette(dark.get()).bg)
+        .bg_linear_to_b()
+        .gradient_from(theme::COLLAPSED_TOP)
+        .gradient_to(theme::COLLAPSED_BOTTOM)
+        .shadow(theme::collapsed_shadow(false))
+        .cursor_pointer()
+        .text_color(move || palette(dark.get()).fg)
+        // The leading 8px strip drags the window; the rest of the bar opens it.
+        .child(
+            view()
+                .absolute()
+                .left(px(0.0))
+                .top(px(0.0))
+                .w(px(8.0))
+                .h(px(theme::COLLAPSED_HEIGHT))
+                .window_drag(true),
+        )
+        // The pulse dot: the agent's state color, lit as the Tauri dot is.
+        .child(
+            view()
+                .ml(px(theme::COLLAPSED_PADDING_X))
+                .w(px(9.0))
+                .h(px(9.0))
+                .flex_shrink(0.0)
+                .rounded(px(4.5))
+                .bg(pulse_color)
+                .shadow(theme::soft_glow(theme::PULSE_GLOW, 14.0)),
+        )
         .child(when(
             move || ai.enabled.get() && ai.snapshot.get().state().is_some(),
             move || {
                 text(move || ai_inline_label(ai))
-                    .text_size(px(11.0))
+                    .ml(px(theme::SPACE_MD))
+                    .flex_shrink(0.0)
+                    .text_size(px(theme::HINT_SIZE))
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(move || ai_state_color(palette(dark.get()), ai.snapshot.get().state()))
             },
         ))
         .child(lyrics_ui::collapsed(lyrics, media_state, dark))
         .child(when(move || ai_unseen(ai) > 0, move || {
-            view()
-                .px(px(6.0))
-                .py(px(1.0))
-                .rounded(px(9.0))
-                .bg(move || palette(dark.get()).warning)
-                .child(
-                    text(move || ai_unseen(ai).to_string())
-                        .text_size(px(9.0))
-                        .text_color(move || palette(dark.get()).bg),
-                )
-                .on_press(move || open_cindy(ai))
+            widgets::count_badge(
+                move || ai_unseen(ai).to_string(),
+                theme::ISLAND_BG,
+                theme::WARNING,
+            )
+            .ml(px(theme::SPACE_SM))
+            .on_press(move || open_cindy(ai))
         }))
-        .child(when(move || shelf_show_count.get() && !shelf.items.get().is_empty(), move || {
-            text(move || t!("island.shelf_collapsed", count = shelf.items.get().len()))
-                .text_size(px(11.0))
-                .text_color(move || palette(dark.get()).muted)
-        }))
+        .child(when(
+            move || shelf_show_count.get() && !shelf.items.get().is_empty(),
+            move || {
+                view()
+                    .ml(px(theme::SPACE_SM))
+                    .h(px(22.0))
+                    .px(px(7.0))
+                    .flex_shrink(0.0)
+                    .flex_row()
+                    .items_center()
+                    .gap(px(4.0))
+                    .rounded(px(11.0))
+                    .bg(theme::WHITE_A08)
+                    .text_color(theme::TEXT_2)
+                    .child(widgets::icon(icons::INBOX, 13.0))
+                    .child(
+                        text(move || shelf.items.get().len().to_string())
+                            .text_size(px(theme::HINT_SIZE))
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+            },
+        ))
         .child(
             text(move || t!("island.count", count = items.get().len()))
-                .text_size(px(12.0))
-                .text_color(move || palette(dark.get()).muted),
+                .ml(px(theme::SPACE_MD))
+                .flex_shrink(0.0)
+                .text_size(px(theme::LABEL_SIZE))
+                .text_color(move || palette(dark.get()).faint),
         )
         .child(
-            text("⌄")
-                .text_size(px(16.0))
-                .text_color(move || palette(dark.get()).muted),
+            view()
+                .mr(px(theme::COLLAPSED_PADDING_X))
+                .flex_shrink(0.0)
+                .text_color(theme::TEXT_3)
+                .child(widgets::icon(icons::CHEVRON_UP, 14.0)),
         )
         .on_press(move || window::set_expanded(expanded, true))
 }
-
 enum CopyTarget {
     Text(String),
     Image(String),
@@ -616,8 +684,7 @@ fn copy_target(item: &ClipItem) -> CopyTarget {
 fn expanded_island(
     expanded: Signal<bool>,
     settings_open: Signal<bool>,
-    island_page: Signal<bool>,
-    shelf_page: Signal<bool>,
+    page: Signal<IslandPage>,
     shelf: file_shelf_ui::ShelfState,
     query: Signal<String>,
     items: Signal<Vec<ClipItem>>,
@@ -631,151 +698,222 @@ fn expanded_island(
     launcher: LauncherState,
     launcher_settings: LauncherSettingsState,
     batteries: Signal<Vec<PeripheralBatteryDevice>>,
+    read_batteries: Rc<dyn Fn()>,
     wechat: Signal<(bool, Option<u64>)>,
     wechat_enabled: Signal<bool>,
     qq: qq_ui::QqState,
     qq_enabled: Signal<bool>,
 ) -> impl IntoElement {
     view()
-        .bg(move || palette(dark.get()).bg)
-        .border(px(1.0))
-        .border_color(move || palette(dark.get()).border)
-        .rounded(px(18.0))
-        .overflow_hidden()
-        .w(px(EXPANDED_WIDTH))
-        .h(px(EXPANDED_HEIGHT))
+        .w(px(theme::EXPANDED_WIDTH))
+        .h(px(theme::EXPANDED_HEIGHT))
+        .min_w(px(0.0))
         .flex_col()
-        .child(expanded_header(expanded, settings_open, island_page, shelf_page, launcher, launcher_settings, items, dark, ai))
-        .child(when(move || island_page.get(), move || {
-            translation_ui::island_panel(translation, translation_settings, settings_open, dark)
-        }))
-        .child(when(move || shelf_page.get(), move || file_shelf_ui::panel(shelf, dark)))
-        .child(when(move || !island_page.get() && !shelf_page.get(), move || {
+        .rounded(px(theme::EXPANDED_RADIUS))
+        .overflow_hidden()
+        .bg(move || palette(dark.get()).bg)
+        .bg_linear_to_b()
+        .gradient_from(theme::CARD_TOP)
+        .gradient_to(Color::TRANSPARENT)
+        .shadow(theme::card_shadow())
+        .child(expanded_header(
+            expanded,
+            settings_open,
+            page,
+            launcher,
+            launcher_settings,
+            dark,
+            ai,
+        ))
+        .child(
+            // Fixed page area: the card is 420 tall and the header takes its
+            // share. `min_h(0)` is what keeps it at the leftover height — a flex
+            // child's default `min-height: auto` grows to its content and pushes
+            // the page out of the card. Each page brings its own scroll view,
+            // like Tauri's pages; the area itself does not scroll.
             view()
                 .flex_1()
+                .min_h(px(0.0))
+                .min_w(px(0.0))
+                .mb(px(theme::ISLAND_PADDING_X))
                 .flex_col()
-                .child(when(move || ai.enabled.get(), move || ai_panel(ai, dark)))
-                .child(when(
-                    move || media_state.get().as_ref().is_some_and(|media| media.available),
-                    move || media_panel(media_state, dark),
-                ))
-                .child(when(
-                    move || !media_state.get().as_ref().is_some_and(|media| media.available),
-                    move || media_idle(media_state, dark),
-                ))
-                .child(when(
-                    move || media_state.get().as_ref().is_some_and(|media| media.available),
-                    move || lyrics_ui::panel(lyrics, media_state, dark),
-                ))
-                .child(when(move || !batteries.get().is_empty(), move || battery_panel(batteries, dark)))
-                .child(wechat_panel(wechat, wechat_enabled, dark))
-                .child(when(move || qq_enabled.get(), move || qq_ui::panel(qq, dark)))
-                .child(divider(dark))
-                .child(search_and_list(query, items, visible, dark))
-                .child(
-                    view().px(px(18.0)).py(px(8.0)).child(
-                        text(move || t!("island.hint"))
-                            .text_size(px(11.0))
-                            .text_color(move || palette(dark.get()).faint),
-                    ),
-                )
-        }))
+                .rounded(px(theme::PANEL_RADIUS))
+                .overflow_hidden()
+                // Each page mounts faded and a few points low, then settles: the page switch
+                // reads as a change of content rather than a hard cut (`IslandPages.tsx`).
+                .child(when(move || page.get() == IslandPage::Clipboard, move || {
+                    ui::motion::enter(
+                        page_scroll(search_and_list(query, items, visible, dark)),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
+                }))
+                .child(when(move || page.get() == IslandPage::Shelf, move || {
+                    ui::motion::enter(page_scroll(file_shelf_ui::panel(shelf)), 0.0, 4.0, theme::PAGE_ENTER_MS, 0)
+                }))
+                .child(when(move || page.get() == IslandPage::Translation, move || {
+                    ui::motion::enter(
+                        page_scroll(translation_ui::island_panel(
+                            translation,
+                            translation_settings,
+                            settings_open,
+                        )),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
+                }))
+                .child(when(move || page.get() == IslandPage::Music, move || {
+                    ui::motion::enter(
+                        page_scroll(music_page(media_state, dark, lyrics, settings_open)),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
+                }))
+                .child(when(move || page.get() == IslandPage::Battery, move || {
+                    ui::motion::enter(
+                        page_scroll(battery_panel(batteries, read_batteries.clone())),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
+                }))
+                .child(when(move || page.get() == IslandPage::Messages, move || {
+                    ui::motion::enter(
+                        page_scroll(messages_page(wechat, wechat_enabled, qq, qq_enabled, dark)),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
+                })),
+        )
 }
 
 fn expanded_header(
     expanded: Signal<bool>,
     settings_open: Signal<bool>,
-    island_page: Signal<bool>,
-    shelf_page: Signal<bool>,
+    page: Signal<IslandPage>,
     launcher: LauncherState,
     launcher_settings: LauncherSettingsState,
-    items: Signal<Vec<ClipItem>>,
     dark: Signal<bool>,
     ai: AiState,
-   ) -> impl IntoElement {
+) -> impl IntoElement {
+    // One relative row: the title and page dots flow from the left, the action
+    // cluster is pinned at `ISLAND_ACTIONS_INSET` so it cannot be pushed out by
+    // whatever the title or a long page row happens to measure.
     view()
+        .relative()
         .flex_row()
         .items_center()
-        .gap(px(10.0))
-        .px(px(18.0))
-        .h(px(44.0))
-        .child(view().w(px(8.0)).h(px(40.0)).window_drag(true))
-        .child(ai_dot(dark, ai))
+        .w_full()
+        .h(px(theme::HEADER_HEIGHT))
+        .mt(px(18.0))
+        .mb(px(theme::ISLAND_GAP))
         .child(
-            text(move || t!("island.clipboard_tab"))
-                .text_size(px(13.0))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(move || if island_page.get() || shelf_page.get() { palette(dark.get()).muted } else { palette(dark.get()).fg })
-                .on_press(move || {
-                    island_page.set(false);
-                    shelf_page.set(false);
-                }),
-        )
-        .child(
-            text(move || t!("island.shelf_tab"))
-                .text_size(px(13.0))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(move || if shelf_page.get() { palette(dark.get()).fg } else { palette(dark.get()).muted })
-                .on_press(move || {
-                    island_page.set(false);
-                    shelf_page.set(true);
-                }),
-        )
-        .child(
-            text(move || t!("island.translation_tab"))
-                .text_size(px(13.0))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(move || if island_page.get() { palette(dark.get()).fg } else { palette(dark.get()).muted })
-                .on_press(move || {
-                    island_page.set(true);
-                    shelf_page.set(false);
-                }),
-        )
-        .child(when(move || !island_page.get() && !shelf_page.get(), move || {
-            text(move || t!("island.count", count = items.get().len()))
-                .text_size(px(12.0))
-                .text_color(move || palette(dark.get()).faint)
-        }))
-        .child(view().flex_1())
-        .child(when(move || ai_unseen(ai) > 0, move || {
             view()
-                .px(px(6.0))
-                .py(px(1.0))
-                .rounded(px(9.0))
-                .bg(move || palette(dark.get()).warning)
+                .absolute()
+                .left(px(0.0))
+                .top(px(0.0))
+                .w(px(8.0))
+                .h(px(theme::HEADER_HEIGHT))
+                .window_drag(true),
+        )
+        .child(
+            view()
+                .ml(px(theme::ISLAND_PADDING_X))
+                .flex_row()
+                .items_center()
+                .gap(px(9.0))
+                .flex_shrink(0.0)
                 .child(
-                    text(move || ai_unseen(ai).to_string())
-                        .text_size(px(9.0))
-                        .text_color(move || palette(dark.get()).bg),
+                    view()
+                        .text_color(theme::ACCENT)
+                        .child(widgets::icon(icons::CLIPBOARD, 15.0)),
                 )
-                .on_press(move || open_cindy(ai))
-        }))
-        .child(
-            text("启")
-                .text_size(px(12.0))
-                .text_color(move || palette(dark.get()).muted)
-                .px(px(6.0))
-                .on_press(move || launcher_ui::open_now(launcher, launcher_settings)),
+                .child(
+                    text(move || t!("island.title"))
+                        .text_size(px(theme::BRAND_SIZE))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(move || palette(dark.get()).fg)
+                        .truncate(),
+                ),
         )
         .child(
-            text(move || if settings_open.get() { "✕" } else { "⚙" })
-                .text_size(px(14.0))
-                .text_color(move || palette(dark.get()).muted)
-                .px(px(6.0))
-                .on_press(move || settings_open.set(!settings_open.get_untracked())),
+            view()
+                .ml(px(theme::SPACE_XL))
+                .flex_row()
+                .items_center()
+                .gap(px(theme::SPACE_XS))
+                .flex_shrink(0.0)
+                .child(page_dot_button(page, IslandPage::Clipboard, theme::DOT_CLIPBOARD))
+                .child(page_dot_button(page, IslandPage::Shelf, theme::DOT_SHELF))
+                .child(page_dot_button(page, IslandPage::Translation, theme::DOT_TRANSLATION))
+                .child(page_dot_button(page, IslandPage::Music, theme::DOT_MUSIC))
+                .child(page_dot_button(page, IslandPage::Battery, theme::DOT_BATTERY))
+                .child(page_dot_button(page, IslandPage::Messages, theme::DOT_MESSAGES)),
         )
         .child(
-            text("⌃")
-                .text_size(px(15.0))
-                .text_color(move || palette(dark.get()).muted)
-                .px(px(6.0))
-                .on_press(move || window::set_expanded(expanded, false)),
+            view()
+                .absolute()
+                .left(px(theme::ISLAND_ACTIONS_INSET))
+                .top(px(0.0))
+                .w(px(theme::ISLAND_ACTIONS_WIDTH))
+                .flex_row()
+                .items_center()
+                .justify_end()
+                .gap(px(4.0))
+                .child(when(move || ai_unseen(ai) > 0, move || {
+                    widgets::count_badge(
+                        move || ai_unseen(ai).to_string(),
+                        theme::ISLAND_BG,
+                        theme::WARNING,
+                    )
+                    .on_press(move || open_cindy(ai))
+                }))
+                .child(
+                    widgets::icon_button(icons::SEARCH, 16.0, theme::TEXT_2)
+                        .on_press(move || launcher_ui::open_now(launcher, launcher_settings)),
+                )
+                .child(when(move || settings_open.get(), move || {
+                    widgets::icon_button(icons::X, 16.0, theme::TEXT_2)
+                        .on_press(move || settings_open.set(false))
+                }))
+                .child(when(move || !settings_open.get(), move || {
+                    widgets::icon_button(icons::SETTINGS, 16.0, theme::TEXT_2)
+                        .on_press(move || settings_open.set(true))
+                }))
+                .child(
+                    widgets::icon_button(icons::CHEVRON_UP, 16.0, theme::TEXT_2)
+                        .on_press(move || window::set_expanded(expanded, false)),
+                ),
         )
 }
 
-fn ai_panel(ai: AiState, dark: Signal<bool>   ) -> impl IntoElement {
+/// One page's own scroll view. The page area gives it a bounded height, so the
+/// content scrolls inside the page instead of stretching the card.
+fn page_scroll(content: impl IntoElement) -> impl IntoElement {
+    scroll().w_full().h_full().child(content)
+}
+
+/// One page dot: the page's colour, lit while its page is the one showing.
+fn page_dot_button(page: Signal<IslandPage>, target: IslandPage, color: Color) -> impl IntoElement {
+    widgets::page_dot(color, page.get() == target).on_press(move || page.set(target))
+}
+
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
+fn ai_panel(ai: AiState, dark: Signal<bool>) -> impl IntoElement {
     view()
         .flex_col()
+        .w_full()
         .gap(px(3.0))
         .px(px(14.0))
         .pb(px(6.0))
@@ -785,6 +923,9 @@ fn ai_panel(ai: AiState, dark: Signal<bool>   ) -> impl IntoElement {
         }))
 }
 
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
 fn ai_summary_row(ai: AiState, dark: Signal<bool>   ) -> impl IntoElement {
     view()
         .flex_row()
@@ -810,6 +951,9 @@ fn ai_summary_row(ai: AiState, dark: Signal<bool>   ) -> impl IntoElement {
         )
 }
 
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
 fn ai_row(ai: AiState, session: ReadSignal<AgentSession>, dark: Signal<bool>) -> impl IntoElement {
     let session = session.get();
     let state = session.state;
@@ -843,19 +987,6 @@ fn ai_row(ai: AiState, session: ReadSignal<AgentSession>, dark: Signal<bool>) ->
         )
 }
 
-fn ai_dot(dark: Signal<bool>, ai: AiState   ) -> impl IntoElement {
-    view()
-        .w(px(7.0))
-        .h(px(7.0))
-        .rounded(px(4.0))
-        .bg(move || {
-            if !ai.enabled.get() {
-                return palette(dark.get()).accent;
-            }
-            ai_state_color(palette(dark.get()), ai.snapshot.get().state())
-        })
-}
-
 fn ai_state_color(palette: Palette, state: Option<AgentState>) -> Color {
     match state {
         Some(AgentState::Attention) => palette.warning,
@@ -865,6 +996,9 @@ fn ai_state_color(palette: Palette, state: Option<AgentState>) -> Color {
     }
 }
 
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
 fn ai_state_label(state: AgentState) -> String {
     match state {
         AgentState::Attention => t!("island.ai_attention"),
@@ -887,6 +1021,9 @@ fn ai_inline_label(ai: AiState) -> String {
     }
 }
 
+// Parked: the expanded card no longer stacks the AI status, and its placement is
+// still being decided (the collapsed bar keeps showing the summary).
+#[allow(dead_code)]
 fn ai_counts(ai: AiState) -> String {
     let snapshot = ai.snapshot.get();
     let mut parts = Vec::new();
@@ -930,84 +1067,337 @@ fn open_cindy(ai: AiState) {
     });
 }
 
-fn battery_panel(batteries: Signal<Vec<PeripheralBatteryDevice>>, dark: Signal<bool>   ) -> impl IntoElement {
+/// `PeripheralBatteryPanel.css`: a 14px heading with its count and a refresh disc, then one
+/// 52px card per device — its kind's icon, its name and kind, and the level over a 4px bar.
+fn battery_panel(
+    batteries: Signal<Vec<PeripheralBatteryDevice>>,
+    refresh: Rc<dyn Fn()>,
+) -> impl IntoElement {
+    let count = move || batteries.get().len();
     view()
+        .w_full()
+        .min_w(px(0.0))
+        .flex_col()
+        .gap(px(theme::SPACE_MD))
+        .pt(px(16.0))
+        .pb(px(18.0))
+        .child(
+            view()
+                .w_full()
+                .flex_shrink(0.0)
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(theme::SPACE_MD))
+                .px(px(4.0))
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_shrink(0.0)
+                        .items_center()
+                        .gap(px(theme::SPACE_SM))
+                        .min_w(px(0.0))
+                        .child(
+                            text(move || t!("island.battery_title"))
+                                .text_size(px(14.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme::TEXT_1),
+                        )
+                        .child(
+                            text(move || {
+                                if count() == 0 {
+                                    t!("island.battery_reading").to_string()
+                                } else {
+                                    t!("island.battery_count", count = count()).to_string()
+                                }
+                            })
+                            .text_size(px(11.0))
+                            .text_color(theme::TEXT_3),
+                        ),
+                )
+                .child(
+                    view()
+                        .w(px(28.0))
+                        .h(px(28.0))
+                        .flex_shrink(0.0)
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(14.0))
+                        .text_color(theme::TEXT_2)
+                        .hover(|s| s.bg(theme::WHITE_A08).text_color(theme::TEXT_1))
+                        .on_press(move || refresh())
+                        .child(crate::ui::widgets::icon(crate::ui::icons::REFRESH_CW, 15.0)),
+                ),
+        )
+        .child(when(move || count() == 0, move || {
+            // `.battery-empty`: the mark, a title and one line of why, centred in the page.
+            view()
+                .flex_1()
+                .min_h(px(150.0))
+                .w_full()
+                .items_center()
+                .justify_center()
+                .flex_col()
+                .gap(px(theme::SPACE_SM))
+                .p(px(theme::SPACE_MD))
+                .text_color(theme::TEXT_3)
+                .child(crate::ui::widgets::icon(crate::ui::icons::BATTERY_MEDIUM, 22.0))
+                .child(
+                    text(move || t!("island.battery_empty_title"))
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::TEXT_2),
+                )
+                .child(
+                    text(move || t!("island.battery_empty_hint"))
+                        .max_w(px(280.0))
+                        .text_size(px(11.0))
+                        .line_height(LineHeight::Multiple(1.5))
+                        .text_color(theme::TEXT_3),
+                )
+        }))
+        .child(when(move || count() > 0, move || {
+            scroll().flex_1().min_h(px(0.0)).w_full().child(
+                view()
+                    .w_full()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .px(px(2.0))
+                    .child(each(batteries, |device| device.id.clone(), |device, _| {
+                        battery_device(device)
+                    })),
+            )
+        }))
+}
+
+/// `.battery-device`: 52px tall, white 4% with a white 6% inner edge, the level at the right.
+fn battery_device(device: ReadSignal<PeripheralBatteryDevice>) -> impl IntoElement {
+    let level = move || device.get().level;
+    let tone = move || battery_tone(level());
+    view()
+        .w_full()
+        .min_h(px(52.0))
         .flex_row()
         .items_center()
-        .gap(px(6.0))
-        .px(px(14.0))
-        .pb(px(6.0))
+        .gap(px(10.0))
+        .px(px(10.0))
+        .py(px(8.0))
+        .rounded(px(12.0))
+        .bg(theme::WHITE_A04)
+        .border(px(1.0))
+        .border_color(theme::WHITE_A06)
         .child(
-            text("🔋")
-                .text_size(px(12.0))
-                .text_color(move || palette(dark.get()).muted),
+            view()
+                .w(px(34.0))
+                .h(px(34.0))
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .rounded(px(10.0))
+                .bg(theme::WHITE_A08)
+                .text_color(theme::TEXT_1)
+                .child(crate::ui::widgets::icon(battery_kind_icon(device), 19.0)),
         )
         .child(
-            text(move || {
-                batteries
-                    .get()
-                    .iter()
-                    .take(4)
-                    .map(|device| format!("{} {}%", device.name, device.level))
-                    .collect::<Vec<_>>()
-                    .join(" · ")
-            })
-            .flex_1()
-            .truncate()
-            .text_size(px(10.5))
-            .text_color(move || palette(dark.get()).muted),
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex_col()
+                .gap(px(1.0))
+                .child(
+                    text(move || device.get().name)
+                        .truncate()
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::TEXT_1),
+                )
+                .child(
+                    text(move || battery_kind_label(device.get().kind))
+                        .truncate()
+                        .text_size(px(10.0))
+                        .text_color(theme::TEXT_3),
+                ),
+        )
+        .child(
+            view()
+                .w(px(84.0))
+                .flex_shrink(0.0)
+                .flex_col()
+                .items_end()
+                .gap(px(4.0))
+                .child(
+                    text(move || format!("{}%", level()))
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(move || battery_tone_color(tone())),
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .h(px(4.0))
+                        .rounded(px(2.0))
+                        .overflow_hidden()
+                        .bg(theme::WHITE_A10)
+                        .child(
+                            view()
+                                .h_full()
+                                .rounded(px(2.0))
+                                .w(move || px(84.0 * level() as f32 / 100.0))
+                                .bg(move || battery_tone_color(tone())),
+                        ),
+                ),
         )
 }
 
+/// Tauri's `levelTone`: 15% and under is low, 40% and under medium, the rest the page's text.
+fn battery_tone(level: u8) -> u8 {
+    if level <= 15 {
+        0
+    } else if level <= 40 {
+        1
+    } else {
+        2
+    }
+}
+
+fn battery_tone_color(tone: u8) -> Color {
+    match tone {
+        0 => theme::BATTERY_LOW,
+        1 => theme::BATTERY_MEDIUM_TONE,
+        _ => theme::TEXT_1,
+    }
+}
+
+fn battery_kind_icon(device: ReadSignal<PeripheralBatteryDevice>) -> &'static str {
+    match device.get().kind {
+        battery::PeripheralKind::Mouse => crate::ui::icons::MOUSE,
+        battery::PeripheralKind::Keyboard => crate::ui::icons::KEYBOARD,
+        battery::PeripheralKind::Headset => crate::ui::icons::HEADPHONES,
+        battery::PeripheralKind::Receiver => crate::ui::icons::BLUETOOTH,
+        battery::PeripheralKind::Other => crate::ui::icons::CPU,
+    }
+}
+
+fn battery_kind_label(kind: battery::PeripheralKind) -> String {
+    match kind {
+        battery::PeripheralKind::Mouse => t!("island.battery_kind_mouse").to_string(),
+        battery::PeripheralKind::Keyboard => t!("island.battery_kind_keyboard").to_string(),
+        battery::PeripheralKind::Headset => t!("island.battery_kind_headset").to_string(),
+        battery::PeripheralKind::Receiver => t!("island.battery_kind_receiver").to_string(),
+        battery::PeripheralKind::Other => t!("island.battery_kind_other").to_string(),
+    }
+}
+
+/// `.message-panel`: the sources one under the other, 2px in from the page's edges — the WeChat
+/// reminders first, then QQ's notifications.
+fn messages_page(
+    wechat: Signal<(bool, Option<u64>)>,
+    wechat_enabled: Signal<bool>,
+    qq: qq_ui::QqState,
+    qq_enabled: Signal<bool>,
+    dark: Signal<bool>,
+) -> impl IntoElement {
+    view()
+        .w_full()
+        .min_w(px(0.0))
+        .flex_col()
+        .gap(px(theme::SPACE_MD))
+        .px(px(2.0))
+        .pt(px(4.0))
+        .child(wechat_panel(wechat, wechat_enabled, dark))
+        .child(when(move || qq_enabled.get(), move || qq_ui::panel(qq, dark)))
+}
+
+/// WeChat's reminders: the same 46px header as the QQ panel over the text that says whether the
+/// island is listening, and the way to open WeChat when it is.
 fn wechat_panel(
     wechat: Signal<(bool, Option<u64>)>,
     enabled: Signal<bool>,
     dark: Signal<bool>,
 ) -> impl IntoElement {
+    let listening = move || enabled.get() && wechat.get().0;
     view()
+        .w_full()
+        .flex_shrink(0.0)
+        .flex_col()
+        .child(
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .gap(px(theme::SPACE_MD))
+                .min_h(px(46.0))
+                .pb(px(12.0))
+                .border_b(px(1.0))
+                .border_color(theme::WHITE_A09)
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(theme::SPACE_SM))
+                        .min_w(px(0.0))
+                        .child(crate::ui::widgets::icon(crate::ui::icons::MESSAGE_CIRCLE, 15.0))
+                        .child(
+                            text(move || t!("island.wechat"))
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::TEXT_1),
+                        ),
+                )
+                .child(
+                    text(move || wechat_state_label(wechat, enabled))
+                        .truncate()
+                        .text_size(px(10.0))
+                        .text_color(move || {
+                            if listening() {
+                                theme::SUCCESS
+                            } else {
+                                theme::TEXT_3
+                            }
+                        }),
+                )
+                .child(view().flex_1())
+                .child(when(listening, move || {
+                    message_action(move || t!("island.wechat_open"), wechat_request_focus)
+                })),
+        )
+        .child(view().w(px(0.0)).h(px(0.0)).bg(move || palette(dark.get()).bg))
+}
+
+/// Whether the island is listening for WeChat reminders, as the panel's one line says.
+fn wechat_state_label(wechat: Signal<(bool, Option<u64>)>, enabled: Signal<bool>) -> String {
+    if !enabled.get() {
+        return t!("island.wechat_disabled").to_string();
+    }
+    let (available, pending) = wechat.get();
+    if available && pending.is_some() {
+        t!("island.wechat_pending").to_string()
+    } else if available {
+        t!("island.wechat_listening").to_string()
+    } else {
+        t!("island.wechat_missing").to_string()
+    }
+}
+
+/// `.message-action`: a 30px pill with a white-8% fill and a white-10% edge.
+fn message_action(label: impl Fn() -> String + 'static, press: impl Fn() + 'static) -> impl IntoElement {
+    view()
+        .h(px(30.0))
+        .flex_shrink(0.0)
+        .px(px(12.0))
         .flex_row()
         .items_center()
-        .gap(px(6.0))
-        .px(px(14.0))
-        .pb(px(6.0))
-        .child(
-            text("💬")
-                .text_size(px(12.0))
-                .text_color(move || palette(dark.get()).accent),
-        )
-        .child(
-            text(move || t!("island.wechat"))
-                .text_size(px(11.0))
-                .text_color(move || palette(dark.get()).fg),
-        )
-        .child(
-            text(move || {
-                if !enabled.get() {
-                    t!("island.wechat_disabled")
-                } else {
-                    let (available, pending) = wechat.get();
-                    if available && pending.is_some() {
-                        t!("island.wechat_pending")
-                    } else if available {
-                        t!("island.wechat_listening")
-                    } else {
-                        t!("island.wechat_missing")
-                    }
-                }
-            })
-            .flex_1()
-            .text_size(px(10.0))
-            .text_color(move || palette(dark.get()).muted),
-        )
-        .child(when(
-            move || enabled.get() && wechat.get().0,
-            move || {
-                text(move || t!("island.wechat_open"))
-                    .text_size(px(10.0))
-                    .text_color(move || palette(dark.get()).accent)
-                    .on_press(wechat_request_focus)
-            },
-        ))
+        .justify_center()
+        .gap(px(theme::SPACE_SM))
+        .rounded(px(15.0))
+        .bg(theme::WHITE_A08)
+        .border(px(1.0))
+        .border_color(theme::WHITE_A10)
+        .text_size(px(12.0))
+        .text_color(theme::TEXT_1)
+        .hover(|s| s.bg(theme::WHITE_A16).text_color(white()))
+        .on_press(press)
+        .child(text(label))
 }
 
 fn wechat_toggle_row(state: SettingsState   ) -> impl IntoElement {
@@ -1073,94 +1463,428 @@ fn qq_toggle_row(state: SettingsState) -> impl IntoElement {
             state.dark,
         ))
 }
-fn media_panel(media_state: Signal<Option<MediaState>>, dark: Signal<bool>   ) -> impl IntoElement {
+/// `.music-player`: the song's head, its lyrics when there are any, the progress and the
+/// transport, 12px apart inside a 12px inset. The panel is the page, like Tauri's.
+const MUSIC_INSET: f32 = 12.0;
+
+/// The page's inner width: the card minus the inset on both sides. Tauri's progress bar spans it,
+/// so the drag maths below work in these units.
+const PROGRESS_WIDTH: f32 = theme::EXPANDED_WIDTH - MUSIC_INSET * 2.0;
+
+fn music_page(
+    media_state: Signal<Option<MediaState>>,
+    dark: Signal<bool>,
+    lyrics: LyricsState,
+    settings_open: Signal<bool>,
+) -> impl IntoElement {
+    let available = move || media_state.get().as_ref().is_some_and(|media| media.available);
+    let singing = move || !lyrics.lines.get().is_empty();
     view()
+        .w_full()
+        .min_w(px(0.0))
+        .p(px(MUSIC_INSET))
         .flex_col()
-        .gap(px(3.0))
-        .px(px(14.0))
-        .pb(px(5.0))
+        .gap(px(12.0))
+        .child(when(available, move || music_head(media_state, dark, settings_open, singing)))
+        .child(when(move || !available(), move || media_idle(media_state, dark)))
+        .child(when(move || available() && singing(), move || lyrics_ui::panel(lyrics, media_state, dark)))
+        .child(when(available, move || media_progress(media_state, dark)))
+        .child(when(available, move || music_transport(media_state, dark)))
+}
+
+/// `.music-player__head`: the cover, the track over its artist and source, and the aside with the
+/// equalizer and the way to the lyrics settings. With lyrics the cover and the type step down so
+/// the words keep the room.
+fn music_head(
+    media_state: Signal<Option<MediaState>>,
+    dark: Signal<bool>,
+    settings_open: Signal<bool>,
+    singing: impl Fn() -> bool + Copy + 'static,
+) -> impl IntoElement {
+    let track = move || media_state.get().and_then(|media| media.title).unwrap_or_default();
+    let artist = move || {
+        media_state
+            .get()
+            .and_then(|media| media.artist)
+            .filter(|artist| !artist.is_empty())
+            .unwrap_or_else(|| t!("island.media_unknown").to_string())
+    };
+    // `[album, source].filter(Boolean).join(" · ")`: where the song comes from, when it says.
+    let source = move || {
+        let Some(media) = media_state.get() else {
+            return String::new();
+        };
+        let label = media
+            .sessions
+            .iter()
+            .find(|session| Some(&session.id) == media.active_session_id.as_ref())
+            .map(|session| session.label.clone())
+            .or_else(|| media.source_app.clone())
+            .unwrap_or_default();
+        [media.album, Some(label)]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    };
+    view()
+        .flex_row()
+        .w_full()
+        .min_w(px(0.0))
+        .items_center()
+        .gap(move || px(if singing() { 12.0 } else { 16.0 }))
+        .child(music_artwork(media_state, singing))
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex_col()
+                .gap(move || px(if singing() { 1.0 } else { 3.0 }))
+                .child(
+                    text(track)
+                        .truncate()
+                        .text_size(move || px(if singing() { 15.0 } else { 20.0 }))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(LineHeight::Multiple(1.3))
+                        .text_color(theme::TEXT_1),
+                )
+                .child(
+                    text(artist)
+                        .truncate()
+                        .text_size(move || px(if singing() { 13.0 } else { 14.0 }))
+                        .text_color(theme::TEXT_2),
+                )
+                .child(
+                    text(source)
+                        .truncate()
+                        .text_size(px(12.0))
+                        .text_color(theme::TEXT_3),
+                ),
+        )
+        .child(
+            view()
+                .flex_shrink(0.0)
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .child(music_equalizer(media_state, dark))
+                .child(music_icon_button(crate::ui::icons::MIC, move || settings_open.set(true))),
+        )
+}
+
+/// `.music-player__artwork`: 112px without lyrics, 52px with them, the cover or a quiet note.
+fn music_artwork(
+    media_state: Signal<Option<MediaState>>,
+    singing: impl Fn() -> bool + Copy + 'static,
+) -> impl IntoElement {
+    let thumbnail = move || media_state.get().and_then(|media| media.thumbnail).unwrap_or_default();
+    let playing = move || {
+        media_state
+            .get()
+            .as_ref()
+            .is_some_and(|media| media.playback_status == "playing")
+    };
+    let side = move || px(if singing() { 52.0 } else { 112.0 });
+    view()
+        .flex_shrink(0.0)
+        .relative()
+        .w(side)
+        .h(side)
+        .items_center()
+        .justify_center()
+        // `.music-player__glow`: a blurred copy of the cover as its own light.
+        .child(when(move || !thumbnail().is_empty(), move || {
+            view()
+                .absolute()
+                .top(percentage(8.0))
+                .left(percentage(4.0))
+                .w(percentage(92.0))
+                .h(percentage(98.0))
+                .overflow_hidden()
+                .rounded_full()
+                .blur(px(22.0))
+                .saturate(1.6)
+                .opacity(move || if playing() { 0.55_f32 } else { 0.3_f32 })
+                .child(image(thumbnail).w_full().h_full().object_fit(ResizeMode::Cover))
+        }))
+        .child(
+            view()
+                .relative()
+                .w_full()
+                .h_full()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .rounded(move || px(if singing() { theme::CORNER_XL } else { theme::CORNER_2XL }))
+                .bg(theme::ARTWORK_BG)
+                .shadow(theme::artwork_shadow())
+                .text_color(theme::TEXT_3)
+                // Paused, the cover settles back a little, as in Apple Music.
+                .scale(move || if playing() { 1.0_f32 } else { 0.94_f32 })
+                .transition_transform()
+                .duration(360.0)
+                .child(when(move || !thumbnail().is_empty(), move || {
+                    image(thumbnail).w_full().h_full()
+                }))
+                .child(when(move || thumbnail().is_empty(), move || {
+                    crate::ui::widgets::icon(crate::ui::icons::MUSIC, 24.0)
+                })),
+        )
+}
+
+/// `.music-equalizer`: four 3px bars in the song's tint, taller while it plays.
+fn music_equalizer(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
+    let playing = move || media_state.get().as_ref().is_some_and(|media| media.playback_status == "playing");
+    let peak = move || media_state.get().as_ref().map_or(0.0, |media| media.audio_peak);
+    view()
+        .w(px(18.0))
+        .h(px(14.0))
+        .flex_shrink(0.0)
+        .flex_row()
+        .items_end()
+        .justify_between()
+        .child(equalizer_bar(media_state, dark, 0.30, 0.55))
+        .child(equalizer_bar(media_state, dark, 0.85, 0.95))
+        .child(equalizer_bar(media_state, dark, 0.50, 0.75))
+        .child(equalizer_bar(media_state, dark, 0.95, 1.00))
+        .opacity(move || if playing() { 1.0_f32 } else { 0.7_f32 })
+        .child(view().w(px(0.0)).h(px(0.0)).opacity(move || {
+            let _ = peak();
+            1.0_f32
+        }))
+}
+
+/// One equalizer bar: `rest` of the 14px height when stopped, `loud` × the audio peak while playing.
+fn equalizer_bar(
+    media_state: Signal<Option<MediaState>>,
+    dark: Signal<bool>,
+    rest: f32,
+    loud: f32,
+) -> impl IntoElement {
+    view()
+        .w(px(3.0))
+        .rounded(px(2.0))
+        .h(move || {
+            let media = media_state.get();
+            let height = match media.as_ref() {
+                Some(media) if media.playback_status == "playing" => {
+                    (0.35 + media.audio_peak * 2.2).clamp(0.35, 1.0) * loud
+                }
+                _ => rest,
+            };
+            px((14.0 * height).max(2.0))
+        })
+        .bg(move || media_color(media_state, dark))
+}
+
+/// `.music-icon-button`: 28px, no fill until the pointer is on it.
+fn music_icon_button(markup: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
+    view()
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(14.0))
+        .text_color(theme::TEXT_3)
+        .hover(|s| s.bg(theme::WHITE_A10).text_color(theme::TEXT_1))
+        .on_press(press)
+        .child(crate::ui::widgets::icon(markup, 16.0))
+}
+
+/// `.music-player__controls`: previous, play and next at 28px apart with the play button larger,
+/// and the island's own shuffle, repeat and volume out at the two ends.
+fn music_transport(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
+    view()
+        .flex_row()
+        .w_full()
+        .items_center()
+        .gap(px(8.0))
+        .child(
+            view()
+                .flex_1()
+                .flex_row()
+                .items_center()
+                .gap(px(4.0))
+                .child(media_shuffle(media_state, dark))
+                .child(media_repeat(media_state, dark)),
+        )
         .child(
             view()
                 .flex_row()
+                .flex_shrink(0.0)
                 .items_center()
-                .gap(px(6.0))
-                .child(
-                    text("♪")
-                        .text_size(px(12.0))
-                        .text_color(move || media_color(media_state, dark)),
-                )
-                .child(
-                    image(move || {
-                        media_state
-                            .get()
-                            .and_then(|media| media.thumbnail)
-                            .unwrap_or_default()
-                    })
-                    .w(px(30.0))
-                    .h(px(30.0))
-                    .rounded(px(4.0)),
-                )
-                .child(media_control("⏮", media_state, dark, media::previous))
-                .child(media_play_control(media_state, dark))
-                .child(media_control("⏭", media_state, dark, media::next))
-                .child(media_shuffle(media_state, dark))
-                .child(media_repeat(media_state, dark))
+                .gap(px(28.0))
+                .child(music_control_button(media_state, dark, 40.0, crate::ui::icons::SKIP_BACK, 22.0, media::previous, true))
+                .child(music_play_button(media_state, dark))
+                .child(music_control_button(media_state, dark, 40.0, crate::ui::icons::SKIP_FORWARD, 22.0, media::next, false)),
+        )
+        .child(
+            view()
+                .flex_1()
+                .flex_row()
+                .items_center()
+                .justify_end()
+                .gap(px(4.0))
+                .child(media_volume_control(crate::ui::icons::MINUS, -0.1, media_state, dark))
                 .child(
                     text(move || {
-                        let state = media_state.get();
-                        let title = state
-                            .as_ref()
-                            .and_then(|media| media.title.clone())
-                            .unwrap_or_else(|| t!("island.media_unknown"));
-                        let artist = state
-                            .as_ref()
-                            .and_then(|media| media.artist.clone())
-                            .unwrap_or_default();
-                        if artist.is_empty() {
-                            title
-                        } else {
-                            format!("{title} — {artist}")
-                        }
-                    })
-                    .flex_1()
-                    .truncate()
-                    .text_size(px(11.5))
-                    .text_color(move || palette(dark.get()).fg),
-                )
-                .child(
-                    text(move || {
-                        let peak = media_state
-                            .get()
-                            .as_ref()
-                            .map(|media| media.audio_peak)
-                            .unwrap_or(0.0);
-                        if peak > 0.12 { "▇" } else if peak > 0.04 { "▅" } else if peak > 0.01 { "▃" } else { "▁" }
-                    })
-                    .text_size(px(12.0))
-                    .text_color(move || media_color(media_state, dark)),
-                )
-                .child(media_volume_control("−", -0.1, media_state, dark))
-                .child(
-                    text(move || {
-                        let volume = media_state
-                            .get()
-                            .as_ref()
-                            .map(|media| media.volume)
-                            .unwrap_or(0.0);
+                        let volume = media_state.get().as_ref().map_or(0.0, |media| media.volume);
                         format!("{:.0}%", volume * 100.0)
                     })
-                    .text_size(px(10.0))
-                    .text_color(move || palette(dark.get()).muted),
+                    .text_size(px(11.0))
+                    .text_color(theme::TEXT_3),
                 )
-                .child(media_volume_control("+", 0.1, media_state, dark)),
+                .child(media_volume_control(crate::ui::icons::PLUS, 0.1, media_state, dark)),
         )
-        .child(when(
-            move || media_state.get().as_ref().is_some_and(|media| media.duration_ms > 0),
-            move || media_progress(media_state, dark),
-        ))
 }
 
-const PROGRESS_WIDTH: f32 = 240.0;
+/// `.music-control-button`: a plain glyph in a disc that fills on hover, dimmed when the player
+/// cannot go that way.
+fn music_control_button(
+    media_state: Signal<Option<MediaState>>,
+    _dark: Signal<bool>,
+    size: f32,
+    markup: &'static str,
+    icon: f32,
+    command: fn() -> Result<MediaState, String>,
+    previous: bool,
+) -> impl IntoElement {
+    let dim = move || {
+        media_state.get().is_some_and(|media| {
+            media.available && if previous { !media.can_previous } else { !media.can_next }
+        })
+    };
+    let blocked = dim;
+    view()
+        .w(px(size))
+        .h(px(size))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(size / 2.0))
+        .text_color(theme::TEXT_1)
+        .opacity(move || if dim() { 0.3_f32 } else { 1.0_f32 })
+        .hover(|s| s.bg(theme::WHITE_A08))
+        .on_press(move || {
+            if blocked() {
+                return;
+            }
+            spawn(async move {
+                if let Ok(next) = command() {
+                    media_state.set(Some(next));
+                }
+            });
+        })
+        .child(crate::ui::widgets::icon(markup, icon))
+}
+
+/// `.music-control-button--primary`: the 48px play/pause.
+fn music_play_button(media_state: Signal<Option<MediaState>>, _dark: Signal<bool>) -> impl IntoElement {
+    let playing = move || media_state.get().as_ref().is_some_and(|media| media.playback_status == "playing");
+    view()
+        .w(px(48.0))
+        .h(px(48.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(24.0))
+        .text_color(theme::TEXT_1)
+        .hover(|s| s.bg(theme::WHITE_A08))
+        .on_press(move || {
+            spawn(async move {
+                if let Ok(next) = media::play_pause() {
+                    media_state.set(Some(next));
+                }
+            });
+        })
+        .child(
+            crate::ui::widgets::icon(
+                if playing() { crate::ui::icons::PAUSE } else { crate::ui::icons::PLAY },
+                26.0,
+            ),
+        )
+}
+
+/// `.music-idle`: a still record beside two lines and one quiet button, centred as one group.
+fn media_idle(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
+    view()
+        .flex_row()
+        .w_full()
+        .items_center()
+        .justify_center()
+        .gap(px(24.0))
+        .px(px(12.0))
+        .child(
+            view()
+                .flex_shrink(0.0)
+                .w(px(92.0))
+                .h(px(92.0))
+                .rounded(px(46.0))
+                .bg(theme::WHITE_A06)
+                .border(px(1.0))
+                .border_color(theme::WHITE_A08)
+                .items_center()
+                .justify_center()
+                .child(
+                    view()
+                        .w(px(30.0))
+                        .h(px(30.0))
+                        .rounded(px(15.0))
+                        .bg(theme::ARTWORK_BG)
+                        .items_center()
+                        .justify_center()
+                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(theme::WHITE_A16)),
+                ),
+        )
+        .child(
+            view()
+                .min_w(px(0.0))
+                .max_w(px(280.0))
+                .flex_col()
+                .items_start()
+                .gap(px(6.0))
+                .child(
+                    text(move || t!("island.media_idle"))
+                        .text_size(px(15.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(LineHeight::Multiple(1.3))
+                        .text_color(theme::TEXT_1),
+                )
+                .child(
+                    text(move || t!("island.media_idle_hint"))
+                        .text_size(px(12.0))
+                        .line_height(LineHeight::Multiple(1.5))
+                        .text_color(theme::TEXT_3),
+                )
+                .child(
+                    view()
+                        .mt(px(6.0))
+                        .h(px(28.0))
+                        .px(px(12.0))
+                        .rounded(px(14.0))
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.0))
+                        .bg(theme::WHITE_A06)
+                        .text_color(theme::TEXT_2)
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .hover(|s| s.bg(theme::WHITE_A10).text_color(theme::TEXT_1))
+                        .on_press(move || {
+                            spawn(async move {
+                                if let Ok(next) = media::play_pause() {
+                                    media_state.set(Some(next));
+                                }
+                            });
+                        })
+                        .child(crate::ui::widgets::icon(crate::ui::icons::PLAY, 13.0))
+                        .child(text(move || t!("island.media_resume"))),
+                ),
+        )
+        .child(view().flex_shrink(0.0).w(px(0.0)).h(px(1.0)).bg(move || palette(dark.get()).bg))
+}
 
 #[derive(Clone, Copy, PartialEq)]
 struct DragSeek {
@@ -1209,65 +1933,78 @@ fn seek_progress(media_state: Signal<Option<MediaState>>, x: f32) {
     });
 }
 
+fn media_time(ms: i64) -> String {
+    let total = (ms.max(0) / 1000) as u32;
+    format!("{}:{:02}", total / 60, total % 60)
+}
+
+fn media_color(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> Color {
+    media_state
+        .get_untracked()
+        .and_then(|media| media.tint)
+        .and_then(|tint| u32::from_str_radix(tint.trim_start_matches('#'), 16).ok())
+        .map(|value| rgb(value).into())
+        .unwrap_or_else(|| palette(dark.get_untracked()).accent)
+}
+
 fn media_progress(
     media_state: Signal<Option<MediaState>>,
-    dark: Signal<bool>,
+    _dark: Signal<bool>,
 ) -> impl IntoElement {
     let drag = signal(None::<DragSeek>);
     let now = signal(unix_millis());
     set_interval(Duration::from_millis(500), move || now.set(unix_millis()));
+    let seekable = move || media_state.get().is_some_and(|media| media.can_seek && media.duration_ms > 0);
+    let fraction = move || {
+        media_state
+            .get()
+            .as_ref()
+            .map_or(0.0, |media| media_fraction(media, drag.get(), now.get()))
+    };
     view()
-        .flex_row()
-        .items_center()
-        .gap(px(6.0))
+        .w_full()
+        .flex_shrink(0.0)
+        .flex_col()
+        .gap(px(7.0))
+        .text_size(px(11.0))
+        .text_color(theme::TEXT_3)
         .child(
+            // A taller strip than the 4px bar, so the pointer has something to aim at.
             view()
-                .relative()
-                .w(px(PROGRESS_WIDTH))
-                .h(px(14.0))
+                .w_full()
+                .h(px(16.0))
                 .items_center()
                 .child(
                     view()
                         .relative()
-                        .w(px(PROGRESS_WIDTH))
+                        .w_full()
                         .h(px(4.0))
                         .rounded(px(2.0))
-                        .bg(move || palette(dark.get()).border)
+                        .bg(theme::WHITE_A12)
                         .child(
                             view()
+                                .absolute()
+                                .top(px(0.0))
+                                .left(px(0.0))
                                 .h(px(4.0))
                                 .rounded(px(2.0))
-                                .bg(move || media_color(media_state, dark))
-                                .w(move || {
-                                    let fraction = media_state
-                                        .get()
-                                        .as_ref()
-                                        .map_or(0.0, |media| media_fraction(media, drag.get(), now.get()));
-                                    px(fraction * PROGRESS_WIDTH)
-                                }),
+                                .bg(theme::TEXT_2)
+                                .w(move || px(fraction() * PROGRESS_WIDTH)),
                         )
                         .child(
                             view()
                                 .absolute()
-                                .top(px(-1.0))
-                                .left(move || {
-                                    let fraction = media_state
-                                        .get()
-                                        .as_ref()
-                                        .map_or(0.0, |media| media_fraction(media, drag.get(), now.get()));
-                                    px(fraction * PROGRESS_WIDTH - 3.0)
-                                })
-                                .w(px(6.0))
-                                .h(px(6.0))
-                                .rounded(px(3.0))
-                                .bg(move || media_color(media_state, dark)),
+                                .top(px(-3.0))
+                                .left(move || px(fraction() * PROGRESS_WIDTH - 5.0))
+                                .w(px(10.0))
+                                .h(px(10.0))
+                                .rounded(px(5.0))
+                                .bg(theme::TEXT_1)
+                                .opacity(move || if drag.get().is_some() { 1.0_f32 } else { 0.0_f32 }),
                         ),
                 )
                 .on_press_down(move |event: &nsh_core::PressEvent| {
-                    if !media_state
-                        .get_untracked()
-                        .is_some_and(|media| media.can_seek && media.duration_ms > 0)
-                    {
+                    if !seekable() {
                         return;
                     }
                     let x = event.position.x.0.clamp(0.0, PROGRESS_WIDTH);
@@ -1308,111 +2045,47 @@ fn media_progress(
                 }),
         )
         .child(
-            text(move || {
-                let state = media_state.get();
-                let position = state
-                    .as_ref()
-                    .map_or(0, |media| media_position(media, drag.get(), now.get()));
-                let duration = state.as_ref().map_or(0, |media| media.duration_ms);
-                format!("{} / {}", media_time(position), media_time(duration))
-            })
-            .text_size(px(9.5))
-            .text_color(move || palette(dark.get()).faint),
+            // Elapsed on the left, what is left on the right, tabular in Tauri too.
+            view()
+                .w_full()
+                .flex_row()
+                .justify_between()
+                .child(text(move || {
+                    media_state
+                        .get()
+                        .as_ref()
+                        .map(|media| media_time(media_position(media, drag.get(), now.get())))
+                        .unwrap_or_else(|| media_time(0))
+                }))
+                .child(text(move || {
+                    media_state
+                        .get()
+                        .as_ref()
+                        .map(|media| {
+                            let left = (media.duration_ms - media_position(media, drag.get(), now.get())).max(0);
+                            format!("-{}", media_time(left))
+                        })
+                        .unwrap_or_else(|| "-0:00".to_string())
+                })),
         )
 }
 
-fn media_idle(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
+fn media_shuffle(media_state: Signal<Option<MediaState>>, _dark: Signal<bool>) -> impl IntoElement {
+    let active = move || {
+        media_state
+            .get()
+            .as_ref()
+            .is_some_and(|media| media.shuffle_active == Some(true))
+    };
     view()
-        .flex_row()
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex_shrink(0.0)
         .items_center()
-        .gap(px(8.0))
-        .px(px(14.0))
-        .pb(px(5.0))
-        .child(
-            view()
-                .w(px(28.0))
-                .h(px(28.0))
-                .rounded(px(14.0))
-                .items_center()
-                .justify_center()
-                .bg(move || palette(dark.get()).row)
-                .border(px(1.0))
-                .border_color(move || palette(dark.get()).border)
-                .child(
-                    view()
-                        .w(px(10.0))
-                        .h(px(10.0))
-                        .rounded(px(5.0))
-                        .items_center()
-                        .justify_center()
-                        .bg(move || palette(dark.get()).input)
-                        .child(view().w(px(2.0)).h(px(2.0)).rounded(px(1.0)).bg(move || palette(dark.get()).faint)),
-                ),
-        )
-        .child(
-            view()
-                .flex_col()
-                .child(
-                    text(move || t!("island.media_idle"))
-                        .text_size(px(12.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || palette(dark.get()).fg),
-                )
-                .child(
-                    text(move || t!("island.media_idle_hint"))
-                        .truncate()
-                        .text_size(px(9.5))
-                        .text_color(move || palette(dark.get()).faint),
-                ),
-        )
-        .child(view().flex_1())
-        .child(
-            text(move || format!("▶ {}", t!("island.media_resume")))
-                .px(px(8.0))
-                .py(px(3.0))
-                .rounded(px(6.0))
-                .bg(move || palette(dark.get()).input)
-                .text_size(px(10.0))
-                .text_color(move || palette(dark.get()).muted)
-                .on_press(move || {
-                    spawn(async move {
-                        if let Ok(next) = media::play_pause() {
-                            media_state.set(Some(next));
-                        }
-                    });
-                }),
-        )
-}
-
-fn media_time(ms: i64) -> String {
-    let total = (ms.max(0) / 1000) as u32;
-    format!("{}:{:02}", total / 60, total % 60)
-}
-
-fn media_color(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> Color {
-    media_state
-        .get_untracked()
-        .and_then(|media| media.tint)
-        .and_then(|tint| u32::from_str_radix(tint.trim_start_matches('#'), 16).ok())
-        .map(|value| rgb(value).into())
-        .unwrap_or_else(|| palette(dark.get_untracked()).accent)
-}
-
-fn media_shuffle(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
-    text("🔀")
-        .text_size(px(12.0))
-        .text_color(move || {
-            if media_state
-                .get()
-                .as_ref()
-                .is_some_and(|media| media.shuffle_active == Some(true))
-            {
-                media_color(media_state, dark)
-            } else {
-                palette(dark.get()).faint
-            }
-        })
-        .px(px(3.0))
+        .justify_center()
+        .rounded(px(14.0))
+        .text_color(move || if active() { theme::TEXT_1 } else { theme::TEXT_3 })
+        .hover(|s| s.bg(theme::WHITE_A08).text_color(theme::TEXT_1))
         .on_press(move || {
             spawn(async move {
                 if let Ok(next) = media::toggle_shuffle() {
@@ -1420,99 +2093,50 @@ fn media_shuffle(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) ->
                 }
             });
         })
+        .child(crate::ui::widgets::icon(crate::ui::icons::SHUFFLE, 14.0))
 }
 
-fn media_repeat(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
-    text(move || {
-        match media_state
-            .get()
-            .as_ref()
-            .map(|media| media.repeat_mode)
-            .unwrap_or("unknown")
-        {
-            "track" => "🔂",
-            "list" => "🔁",
-            _ => "🔁",
-        }
-    })
-    .text_size(px(12.0))
-    .text_color(move || {
-        if media_state
+fn media_repeat(media_state: Signal<Option<MediaState>>, _dark: Signal<bool>) -> impl IntoElement {
+    let active = move || {
+        media_state
             .get()
             .as_ref()
             .is_some_and(|media| media.repeat_mode != "none" && media.repeat_mode != "unknown")
-        {
-            media_color(media_state, dark)
-        } else {
-            palette(dark.get()).faint
-        }
-    })
-    .px(px(3.0))
-    .on_press(move || {
-        spawn(async move {
-            if let Ok(next) = media::cycle_repeat() {
-                media_state.set(Some(next));
-            }
-        });
-    })
-}
-
-fn media_control(
-    label: &'static str,
-    media_state: Signal<Option<MediaState>>,
-    dark: Signal<bool>,
-    command: fn() -> Result<MediaState, String>,
-) -> impl IntoElement {
-    text(label)
-        .text_size(px(14.0))
-        .text_color(move || palette(dark.get()).muted)
-        .px(px(4.0))
+    };
+    view()
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(14.0))
+        .text_color(move || if active() { theme::TEXT_1 } else { theme::TEXT_3 })
+        .hover(|s| s.bg(theme::WHITE_A08).text_color(theme::TEXT_1))
         .on_press(move || {
             spawn(async move {
-                if let Ok(next) = command() {
+                if let Ok(next) = media::cycle_repeat() {
                     media_state.set(Some(next));
                 }
             });
         })
-}
-
-fn media_play_control(
-    media_state: Signal<Option<MediaState>>,
-    dark: Signal<bool>,
-) -> impl IntoElement {
-    text(move || {
-        if media_state
-            .get()
-            .as_ref()
-            .is_some_and(|media| media.playback_status == "playing")
-        {
-            "⏸"
-        } else {
-            "▶"
-        }
-    })
-    .text_size(px(14.0))
-    .text_color(move || palette(dark.get()).muted)
-    .px(px(4.0))
-    .on_press(move || {
-        spawn(async move {
-            if let Ok(next) = media::play_pause() {
-                media_state.set(Some(next));
-            }
-        });
-    })
+        .child(crate::ui::widgets::icon(crate::ui::icons::REPEAT, 14.0))
 }
 
 fn media_volume_control(
-    label: &'static str,
+    markup: &'static str,
     delta: f32,
     media_state: Signal<Option<MediaState>>,
-    dark: Signal<bool>,
+    _dark: Signal<bool>,
 ) -> impl IntoElement {
-    text(label)
-        .text_size(px(13.0))
-        .text_color(move || palette(dark.get()).muted)
-        .px(px(4.0))
+    view()
+        .w(px(22.0))
+        .h(px(22.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(11.0))
+        .text_color(theme::TEXT_3)
+        .hover(|s| s.bg(theme::WHITE_A08).text_color(theme::TEXT_1))
         .on_press(move || {
             let level = media_state
                 .get_untracked()
@@ -1525,6 +2149,7 @@ fn media_volume_control(
                 }
             });
         })
+        .child(crate::ui::widgets::icon(markup, 13.0))
 }
 
 fn search_and_list(
@@ -1532,97 +2157,146 @@ fn search_and_list(
     items: Signal<Vec<ClipItem>>,
     visible: Signal<Vec<ClipItem>>,
     dark: Signal<bool>,
-   ) -> impl IntoElement {
+) -> impl IntoElement {
+    // The page area outside already scrolls, so this section takes its natural
+    // height; nesting a second scroll view inside it left the list with no
+    // height to show.
     view()
-        .flex_1()
+        // Inside the page scroll the width is the card's, not the content's;
+        // without this the longest preview widens every row past the card.
+        .w(px(theme::EXPANDED_WIDTH))
+        .min_w(px(0.0))
         .flex_col()
+        .gap(px(theme::SPACE_LG))
+        .pt(px(theme::PANEL_PADDING))
+        .pr(px(4.0))
+        .pb(px(18.0))
+        // `.clipboard-search`: a 32px field, white 6% fill, focus ring soft.
         .child(
-            view().px(px(12.0)).pt(px(8.0)).pb(px(4.0)).child(
-                input()
-                    .value(move || query.get())
-                    .placeholder(move || t!("island.search"))
-                    .placeholder_color(move || palette(dark.get()).faint)
-                    .text_color(move || palette(dark.get()).fg)
-                    .bg(move || palette(dark.get()).input)
-                    .h(px(30.0))
-                    .px(px(10.0))
-                    .rounded(px(8.0))
-                    .on_focus(move || focus::set_input_focused(true))
-                    .on_blur(move || focus::set_input_focused(false))
-                    .on_change(move |text: &str| {
-                        query.set(text.to_string());
-                    }),
-            ),
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(theme::SPACE_MD))
+                .h(px(32.0))
+                .px(px(9.0))
+                .rounded(px(theme::CORNER_SM))
+                .bg(theme::WHITE_A06)
+                .border(px(1.0))
+                .border_color(Color::rgba(0, 0, 0, 0))
+                .focus_within(|s| s.border_color(theme::FOCUS_RING_SOFT))
+                .text_color(theme::TEXT_3)
+                .child(
+                    view()
+                        .w(px(18.0))
+                        .flex_shrink(0.0)
+                        .items_center()
+                        .justify_center()
+                        .child(widgets::icon(icons::SEARCH, 15.0)),
+                )
+                .child(
+                    input()
+                        .flex_1()
+                        .value(move || query.get())
+                        .placeholder(move || t!("island.search"))
+                        .placeholder_color(theme::TEXT_PLACEHOLDER)
+                        .text_color(theme::TEXT_1)
+                        .text_size(px(theme::BODY_SIZE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .on_focus(move || focus::set_input_focused(true))
+                        .on_blur(move || focus::set_input_focused(false))
+                        .on_change(move |text: &str| {
+                            query.set(text.to_string());
+                        }),
+                )
+                .child(when(move || !query.get().is_empty(), move || {
+                    view()
+                        .w(px(24.0))
+                        .h(px(24.0))
+                        .flex_shrink(0.0)
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(12.0))
+                        .text_color(theme::TEXT_2)
+                        .transition()
+                        .duration(140.0)
+                        .hover(|s| s.bg(theme::WHITE_A10).text_color(white()))
+                        .on_press(move || query.set(String::new()))
+                        .child(widgets::icon(icons::X, 14.0))
+                })),
         )
         .child(
-            scroll()
-                .flex_1()
-                .scrollbar(false)
-                .px(px(10.0))
-                .py(px(4.0))
+            view()
+                .flex_col()
+                .w_full()
+                .min_w(px(0.0))
+                .gap(px(theme::SPACE_SM))
+                .pr(px(4.0))
                 .child(when(
                     move || visible.get().is_empty() && !query.get().is_empty(),
                     move || no_results(dark),
                 ))
-                .child(when(
-                    move || items.get().is_empty(),
-                    move || empty_state(dark),
-                ))
+                .child(when(move || items.get().is_empty(), move || empty_state(dark)))
                 .child(each(visible, |item| item.id, move |item, _| {
-                    history_row(item, items, dark)
+                    history_row(item, items)
                 })),
         )
 }
 
-fn history_row(
-    item: ReadSignal<ClipItem>,
-    items: Signal<Vec<ClipItem>>,
-    dark: Signal<bool>,
-) -> impl IntoElement {
+/// One `.clipboard-item`: 44px tall, a 30px lead, a one-line preview, and the
+/// actions that matter (a star when favorited, copy on hover), over a hairline.
+fn history_row(item: ReadSignal<ClipItem>, items: Signal<Vec<ClipItem>>) -> impl IntoElement {
     let snapshot = item.get();
     let copy = snapshot.clone();
     let id = snapshot.id;
-    let content: AnyElement = if snapshot.kind == ClipKind::Image {
-        let thumb: AnyElement = match snapshot.image_url.clone() {
-            Some(url) => image(url)
-                .w(px(120.0))
-                .h(px(48.0))
-                .rounded(px(6.0))
+    let lead: AnyElement = if snapshot.kind == ClipKind::Image {
+        match snapshot.image_url.clone() {
+            Some(url) => view()
+                .w(px(30.0))
+                .h(px(30.0))
+                .flex_shrink(0.0)
+                .overflow_hidden()
+                .rounded(px(theme::CORNER_XS))
+                .bg(theme::WHITE_A04)
+                .child(image(url).w(px(30.0)).h(px(30.0)).object_fit(ResizeMode::Cover))
                 .into_element(),
-            None => text(move || t!("island.image_missing"))
-                .text_color(move || palette(dark.get()).faint)
+            None => widgets::icon_chip(icons::IMAGE, 30.0, theme::TEXT_2, theme::WHITE_A04)
+                .rounded(px(theme::CORNER_XS))
                 .into_element(),
-        };
-        view()
-            .flex_col()
-            .gap(px(2.0))
-            .child(thumb)
-            .child(
-                text(format!("{} × {}", snapshot.width, snapshot.height))
-                    .text_size(px(10.0))
-                    .text_color(move || palette(dark.get()).faint),
-            )
-            .into_element()
+        }
     } else {
-        text(snapshot.text.chars().take(160).collect::<String>())
-            .truncate()
-            .text_size(px(12.5))
-            .text_color(move || palette(dark.get()).fg)
+        view()
+            .w(px(30.0))
+            .h(px(30.0))
+            .flex_shrink(0.0)
+            .items_center()
+            .justify_center()
+            .text_color(theme::TEXT_2)
+            .child(widgets::icon(icons::CLIPBOARD, 14.0))
             .into_element()
     };
     view()
+        .group()
         .flex_row()
         .items_center()
-        .gap(px(10.0))
+        .gap(px(theme::SPACE_MD))
+        .w_full()
+        .min_w(px(0.0))
+        .h(px(44.0))
+        .px(px(theme::SPACE_MD))
+        .border_b(px(1.0))
+        .border_b_color(theme::WHITE_A08)
+        .transition()
+        .duration(150.0)
+        .hover(|s| s.bg(theme::WHITE_A04))
         .child(
             view()
                 .flex_1()
+                .min_w(px(0.0))
+                .h_full()
+                .overflow_hidden()
                 .flex_row()
                 .items_center()
-                .px(px(10.0))
-                .py(px(8.0))
-                .rounded(px(8.0))
-                .active(|s| s.bg(palette(dark.get()).row))
+                .gap(px(theme::SPACE_MD))
                 .on_press(move || match copy_target(&copy) {
                     CopyTarget::Text(text) => {
                         let _ = set_clipboard(text);
@@ -1634,33 +2308,128 @@ fn history_row(
                     }
                     CopyTarget::None => {}
                 })
-                .child(content)
-                .child(view().flex_1())
+                .child(lead)
                 .child(
-                    text(move || t!("island.copy"))
-                        .text_size(px(10.0))
-                        .text_color(move || palette(dark.get()).faint),
+                    text(snapshot.text.chars().take(160).collect::<String>())
+                        .truncate()
+                        .text_size(px(theme::BODY_SIZE))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::TEXT_1),
                 ),
         )
+        // At rest a row shows only what it holds; copy appears on hover, as the
+        // Tauri row does.
         .child(
-            text(move || if item.get().favorite { "★" } else { "☆" })
-                .text_size(px(15.0))
-                .text_color(move || {
-                    if item.get().favorite {
-                        palette(dark.get()).accent
-                    } else {
-                        palette(dark.get()).faint
+            view()
+                .w(px(26.0))
+                .h(px(26.0))
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .rounded(px(13.0))
+                .text_color(theme::TEXT_3)
+                .opacity(0.0)
+                .transition()
+                .duration(150.0)
+                .group_hover(|s| s.opacity(1.0))
+                .hover(|s| s.bg(theme::WHITE_A16).text_color(white()))
+                .on_press(move || match copy_target(&snapshot) {
+                    CopyTarget::Text(text) => {
+                        let _ = set_clipboard(text);
                     }
+                    CopyTarget::Image(url) => {
+                        if !clipboard::write_image(&url) {
+                            set_clipboard_image(url);
+                        }
+                    }
+                    CopyTarget::None => {}
                 })
-                .px(px(8.0))
-                .on_press(move || clipboard::toggle_favorite(items, id)),
+                .child(widgets::icon(icons::COPY, 14.0)),
         )
+        .child(when(move || item.get().favorite, move || {
+            view()
+                .w(px(26.0))
+                .h(px(26.0))
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .rounded(px(13.0))
+                .text_color(theme::TEXT_1)
+                .hover(|s| s.bg(theme::WHITE_A16))
+                .on_press(move || clipboard::toggle_favorite(items, id))
+                .child(widgets::icon(icons::STAR, 14.0))
+        }))
+        .child(when(move || !item.get().favorite, move || {
+            view()
+                .w(px(26.0))
+                .h(px(26.0))
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .rounded(px(13.0))
+                .text_color(theme::TEXT_3)
+                .opacity(0.0)
+                .transition()
+                .duration(150.0)
+                .group_hover(|s| s.opacity(1.0))
+                .hover(|s| s.bg(theme::WHITE_A16).text_color(white()))
+                .on_press(move || clipboard::toggle_favorite(items, id))
+                .child(widgets::icon(icons::STAR, 14.0))
+        }))
 }
+/// The pages of the settings window, in sidebar order (`categories.ts`); About last, on its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SettingsPage {
+    General,
+    Appearance,
+    Music,
+    Translation,
+    Clipboard,
+    Screenshot,
+    Launcher,
+    Messages,
+    Notifications,
+    About,
+}
+
+impl SettingsPage {
+    fn icon(self) -> &'static str {
+        match self {
+            SettingsPage::General => crate::ui::icons::SETTINGS,
+            SettingsPage::Appearance => crate::ui::icons::SUN,
+            SettingsPage::Music => crate::ui::icons::MUSIC,
+            SettingsPage::Translation => crate::ui::icons::LANGUAGES,
+            SettingsPage::Clipboard => crate::ui::icons::CLIPBOARD,
+            SettingsPage::Screenshot => crate::ui::icons::IMAGE,
+            SettingsPage::Launcher => crate::ui::icons::SEARCH,
+            SettingsPage::Messages => crate::ui::icons::MESSAGE_CIRCLE,
+            SettingsPage::Notifications => crate::ui::icons::BELL,
+            SettingsPage::About => crate::ui::icons::INFO,
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            SettingsPage::General => t!("island.general"),
+            SettingsPage::Appearance => t!("island.theme"),
+            SettingsPage::Music => t!("island.music"),
+            SettingsPage::Translation => t!("island.translation_title"),
+            SettingsPage::Clipboard => t!("island.clipboard"),
+            SettingsPage::Screenshot => t!("island.screenshot"),
+            SettingsPage::Launcher => t!("island.launcher_title"),
+            SettingsPage::Messages => t!("island.messages"),
+            SettingsPage::Notifications => t!("island.ai"),
+            SettingsPage::About => t!("island.update_title"),
+        }
+    }
+}
+
 fn settings_window(
     open: Signal<bool>,
     state: SettingsState,
     items: Signal<Vec<ClipItem>>,
     media_state: Signal<Option<MediaState>>,
+    page: Signal<SettingsPage>,
 ) -> impl IntoElement {
     nsh_core::element::desktop::window()
         .id("settings")
@@ -1669,7 +2438,7 @@ fn settings_window(
         .default_size(size(px(520.0), px(820.0)))
         .open(open)
         .on_open_change(move |event| open.set(event.open))
-        .content(move || settings_content(open, state, items, media_state))
+        .content(move || settings_content(open, state, items, media_state, page))
 }
 
 fn settings_content(
@@ -1677,207 +2446,355 @@ fn settings_content(
     state: SettingsState,
     items: Signal<Vec<ClipItem>>,
     media_state: Signal<Option<MediaState>>,
-   ) -> impl IntoElement {
-    scroll()
-        .flex_1()
+    page: Signal<SettingsPage>,
+) -> impl IntoElement {
+    // `SettingsWindow.css`: a page list on the left, one page at a time on the right, the page
+    // stopping at 600px so a row still reads as a label and its control.
+    view()
+        .flex_row()
+        .w_full()
+        .h_full()
+        .min_h(px(0.0))
         .bg(move || palette(state.dark.get()).bg)
+        .text_color(move || palette(state.dark.get()).fg)
+        .child(settings_sidebar(state, page))
         .child(
+            view().flex_1().min_w(px(0.0)).min_h(px(0.0)).child(
+                scroll().flex_1().child(
+                    view()
+                        .flex_col()
+                        .gap(px(theme::SPACE_LG * 2.0))
+                        .pt(px(14.0))
+                        .px(px(20.0))
+                        .pb(px(20.0))
+                        .max_w(px(theme::SETTINGS_PAGE_WIDTH))
+                        .child(ui::motion::enter(
+                            settings_page_body(open, state, items, media_state, page),
+                            0.0,
+                            4.0,
+                            theme::PAGE_ENTER_MS,
+                            0,
+                        )),
+                ),
+            ),
+        )
+}
+
+/// The one page `page` names. Each page keeps the section headings the island already used; this
+/// only decides which sections belong together.
+fn settings_page_body(
+    open: Signal<bool>,
+    state: SettingsState,
+    items: Signal<Vec<ClipItem>>,
+    media_state: Signal<Option<MediaState>>,
+    page: Signal<SettingsPage>,
+) -> impl IntoElement {
+    let dark = state.dark;
+    view()
+        .flex_col()
+        .gap(px(theme::SPACE_MD))
+        .w_full()
+        .child(when(move || page.get() == SettingsPage::General, move || {
             view()
                 .flex_col()
-                .gap(px(14.0))
-                .p(px(20.0))
-                .text_color(move || palette(state.dark.get()).fg)
-                .child(
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.general"), state))
+                .child(section_label(move || t!("island.language"), state))
+                .child(locale_row(state))
+                .child(toggle_row(move || t!("island.shelf_show_count"), state.shelf_show_count, state))
+        }))
+        .child(when(move || page.get() == SettingsPage::Appearance, move || {
             view()
-                .flex_row()
-                .items_center()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.theme"), state))
                 .child(
-                    text(move || t!("island.settings"))
-                        .flex_1()
-                        .text_size(px(18.0))
-                        .font_weight(FontWeight::SEMIBOLD),
+                    view()
+                        .flex_row()
+                        .gap(px(8.0))
+                        .child(pill(
+                            move || t!("island.dark"),
+                            Rc::new(move || state.dark.get()),
+                            move || {
+                                state.dark.set(true);
+                                save_settings(state);
+                            },
+                            dark,
+                        ))
+                        .child(pill(
+                            move || t!("island.light"),
+                            Rc::new(move || !state.dark.get()),
+                            move || {
+                                state.dark.set(false);
+                                save_settings(state);
+                            },
+                            dark,
+                        )),
+                )
+        }))
+        .child(when(move || page.get() == SettingsPage::Clipboard, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.clipboard"), state))
+                .child(toggle_row(move || t!("island.clipboard_enabled"), state.clipboard_enabled, state))
+                .child(toggle_row(move || t!("island.capture_images"), state.capture_images, state))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            text(move || t!("island.max_items"))
+                                .flex_1()
+                                .text_size(px(13.0))
+                                .text_color(move || palette(state.dark.get()).muted),
+                        )
+                        .child(max_pill(10, state, dark))
+                        .child(max_pill(20, state, dark))
+                        .child(max_pill(30, state, dark))
+                        .child(max_pill(50, state, dark)),
                 )
                 .child(
-                    text("✕")
-                        .text_size(px(16.0))
-                        .text_color(move || palette(state.dark.get()).muted)
-                        .on_press(move || open.set(false)),
+                    view().flex_row().gap(px(8.0)).child(pill(
+                        move || t!("island.clear"),
+                        Rc::new(|| false),
+                        move || clipboard::clear(items),
+                        dark,
+                    )),
+                )
+                .child(shelf_settings(state, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Music, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.music"), state))
+                .child(music_sources_section(state, media_state))
+                .child(section_label(move || t!("island.lyrics"), state))
+                .child(lyrics_folder_row(state))
+                .child(toggle_row(move || t!("island.lyrics_online"), state.lyrics.online, state))
+                .child(toggle_row(move || t!("island.lyrics_chinese"), state.lyrics.chinese, state))
+        }))
+        .child(when(move || page.get() == SettingsPage::Translation, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.translation_title"), state))
+                .child(translation_ui::settings_section(state.translation, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Launcher, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.launcher_title"), state))
+                .child(launcher_ui::settings_section(state.launcher, state.translation.shortcut, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Screenshot, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.screenshot"), state))
+                .child(screenshot_ui::settings_section(state.screenshot, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Messages, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.messages"), state))
+                .child(qq_toggle_row(state))
+                .child(wechat_toggle_row(state))
+                .child(mail_ui::settings_section(state.mail, dark))
+        }))
+        .child(when(move || page.get() == SettingsPage::Notifications, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.ai"), state))
+                .child(toggle_row(move || t!("island.ai_enabled"), state.ai.enabled, state))
+                .child(toggle_row(move || t!("island.notify_done"), state.ai.kinds[0], state))
+                .child(toggle_row(move || t!("island.notify_question"), state.ai.kinds[1], state))
+                .child(toggle_row(move || t!("island.notify_scheduled"), state.ai.kinds[2], state))
+                .child(toggle_row(move || t!("island.notify_error"), state.ai.kinds[3], state))
+                .child(toggle_row(move || t!("island.sound"), state.sound_enabled, state))
+                .child(
+                    text(move || ai_source_label(state))
+                        .text_size(px(10.0))
+                        .text_color(move || palette(state.dark.get()).faint),
+                )
+        }))
+        .child(when(move || page.get() == SettingsPage::About, move || {
+            view()
+                .flex_col()
+                .gap(px(theme::SPACE_MD))
+                .child(page_title(move || t!("island.update_title"), state))
+                .child(update_settings(state, dark))
+                .child(
+                    text(move || t!("island.about", version = "0.1.0"))
+                        .text_size(px(11.0))
+                        .text_color(move || palette(state.dark.get()).faint),
+                )
+                .child(
+                    view().flex_row().gap(px(8.0)).child(pill(
+                        move || t!("island.close"),
+                        Rc::new(|| false),
+                        move || open.set(false),
+                        dark,
+                    )),
+                )
+        }))
+}
+
+fn page_title(label: impl Fn() -> String + 'static, state: SettingsState) -> impl IntoElement {
+    text(label)
+        .flex_1()
+        .text_size(px(18.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(move || palette(state.dark.get()).fg)
+}
+
+fn locale_row(state: SettingsState) -> impl IntoElement {
+    view()
+        .flex_row()
+        .gap(px(8.0))
+        .child(pill(
+            move || "中文".to_string(),
+            Rc::new(move || locale().as_str().starts_with("zh")),
+            move || {
+                if let Some(tag) = nsh_core::platform::Locale::parse("zh-CN") {
+                    nsh_core::i18n::set_locale(Some(tag));
+                }
+                save_settings(state);
+            },
+            state.dark,
+        ))
+        .child(pill(
+            move || "English".to_string(),
+            Rc::new(move || !locale().as_str().starts_with("zh")),
+            move || {
+                if let Some(tag) = nsh_core::platform::Locale::parse("en") {
+                    nsh_core::i18n::set_locale(Some(tag));
+                }
+                save_settings(state);
+            },
+            state.dark,
+        ))
+}
+
+/// `SettingsSidebar.css`: 30px rows, icon and name, the open one tinted with the accent and
+/// marked by a 3px bar on its left edge; groups sit apart by a gap rather than headings.
+fn settings_sidebar(state: SettingsState, page: Signal<SettingsPage>) -> impl IntoElement {
+    let rows = |entries: &'static [SettingsPage]| {
+        view()
+            .flex_col()
+            .gap(px(1.0))
+            .children(entries.iter().map(|entry| settings_sidebar_item(state, page, *entry)))
+    };
+    view()
+        .w(px(theme::SIDEBAR_WIDTH))
+        .flex_shrink(0.0)
+        .flex_col()
+        .gap(px(10.0))
+        .pt(px(12.0))
+        .px(px(8.0))
+        .pb(px(8.0))
+        .bg(move || {
+            if state.dark.get() {
+                Color::rgba(0x11, 0x13, 0x17, 255)
+            } else {
+                Color::rgba(0xef, 0xee, 0xeb, 255)
+            }
+        })
+        .border_r(px(1.0))
+        .border_color(move || {
+            if state.dark.get() {
+                theme::WHITE_A08
+            } else {
+                Color::rgba(0, 0, 0, 0x14)
+            }
+        })
+        .child(
+            scroll()
+                .flex_1()
+                .min_h(px(0.0))
+                .child(
+                    view()
+                        .flex_col()
+                        .gap(px(10.0))
+                        .child(rows(&[
+                            SettingsPage::General,
+                            SettingsPage::Appearance,
+                        ]))
+                        .child(rows(&[
+                            SettingsPage::Music,
+                            SettingsPage::Translation,
+                            SettingsPage::Clipboard,
+                            SettingsPage::Screenshot,
+                            SettingsPage::Launcher,
+                            SettingsPage::Messages,
+                            SettingsPage::Notifications,
+                        ]))
+                        .child(rows(&[SettingsPage::About])),
                 ),
         )
-        .child(section_label(move || t!("island.theme"), state))
+}
+
+fn settings_sidebar_item(
+    _state: SettingsState,
+    page: Signal<SettingsPage>,
+    entry: SettingsPage,
+) -> impl IntoElement {
+    let active = move || page.get() == entry;
+    view()
+        .relative()
+        .w_full()
+        .h(px(theme::SIDEBAR_ROW_HEIGHT))
+        .flex_row()
+        .items_center()
+        .gap(px(9.0))
+        .px(px(10.0))
+        .rounded(px(theme::CORNER_MD))
+        .text_size(px(13.0))
+        .transition_colors()
+        .duration(140.0)
+        .text_color(move || {
+            if active() {
+                Color::rgba(255, 255, 255, 255)
+            } else {
+                theme::TEXT_2
+            }
+        })
+        .bg(move || {
+            if active() {
+                Color::rgba(116, 214, 255, 36)
+            } else {
+                Color::rgba(0, 0, 0, 0)
+            }
+        })
+        .hover(move |s| {
+            if active() {
+                s
+            } else {
+                s.bg(theme::WHITE_A06).text_color(white())
+            }
+        })
+        .on_press(move || page.set(entry))
         .child(
+            view().w(px(16.0)).h(px(16.0)).items_center().justify_center().child(
+                crate::ui::widgets::icon(entry.icon(), 16.0),
+            ),
+        )
+        .child(text(entry.label()).flex_1().truncate())
+        .child(when(active, move || {
             view()
-                .flex_row()
-                .gap(px(8.0))
-                .child(pill(
-                    move || t!("island.dark"),
-                    Rc::new(move || state.dark.get()),
-                    move || {
-                        state.dark.set(true);
-                        save_settings(state);
-                    },
-                    state.dark,
-                ))
-                .child(pill(
-                    move || t!("island.light"),
-                    Rc::new(move || !state.dark.get()),
-                    move || {
-                        state.dark.set(false);
-                        save_settings(state);
-                    },
-                    state.dark,
-                )),
-        )
-        .child(section_label(move || t!("island.language"), state))
-        .child(
-            view()
-                .flex_row()
-                .gap(px(8.0))
-                .child(pill(
-                    move || "中文".to_string(),
-                    Rc::new(move || locale().as_str().starts_with("zh")),
-                    move || {
-                        if let Some(tag) = nsh_core::platform::Locale::parse("zh-CN") {
-                            nsh_core::i18n::set_locale(Some(tag));
-                        }
-                        save_settings(state);
-                    },
-                    state.dark,
-                ))
-                .child(pill(
-                    move || "English".to_string(),
-                    Rc::new(move || !locale().as_str().starts_with("zh")),
-                    move || {
-                        if let Some(tag) = nsh_core::platform::Locale::parse("en") {
-                            nsh_core::i18n::set_locale(Some(tag));
-                        }
-                        save_settings(state);
-                    },
-                    state.dark,
-                )),
-        )
-        .child(section_label(move || t!("island.messages"), state))
-        .child(qq_toggle_row(state))
-        .child(mail_ui::settings_section(state.mail, state.dark))
-        .child(section_label(move || t!("island.clipboard"), state))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    text(move || t!("island.clipboard_enabled"))
-                        .flex_1()
-                        .text_size(px(13.0))
-                        .text_color(move || palette(state.dark.get()).muted),
-                )
-                .child(pill(
-                    move || t!("island.on"),
-                    Rc::new(move || state.clipboard_enabled.get()),
-                    move || {
-                        state.clipboard_enabled.set(true);
-                        save_settings(state);
-                    },
-                    state.dark,
-                ))
-                .child(pill(
-                    move || t!("island.off"),
-                    Rc::new(move || !state.clipboard_enabled.get()),
-                    move || {
-                        state.clipboard_enabled.set(false);
-                        save_settings(state);
-                    },
-                    state.dark,
-                )),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    text(move || t!("island.capture_images"))
-                        .flex_1()
-                        .text_size(px(13.0))
-                        .text_color(move || palette(state.dark.get()).muted),
-                )
-                .child(pill(
-                    move || t!("island.on"),
-                    Rc::new(move || state.capture_images.get()),
-                    move || {
-                        state.capture_images.set(true);
-                        save_settings(state);
-                    },
-                    state.dark,
-                ))
-                .child(pill(
-                    move || t!("island.off"),
-                    Rc::new(move || !state.capture_images.get()),
-                    move || {
-                        state.capture_images.set(false);
-                        save_settings(state);
-                    },
-                    state.dark,
-                )),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(8.0))
-                .child(
-                    text(move || t!("island.max_items"))
-                        .flex_1()
-                        .text_size(px(13.0))
-                        .text_color(move || palette(state.dark.get()).muted),
-                )
-                .child(max_pill(10, state, state.dark))
-                .child(max_pill(20, state, state.dark))
-                .child(max_pill(30, state, state.dark))
-                .child(max_pill(50, state, state.dark)),
-        )
-        .child(
-            view()
-                .flex_row()
-                .gap(px(8.0))
-                .child(pill(
-                    move || t!("island.clear"),
-                    Rc::new(|| false),
-                    move || clipboard::clear(items),
-                    state.dark,
-                )),
-        )
-        .child(section_label(move || t!("island.ai"), state))
-        .child(toggle_row(move || t!("island.ai_enabled"), state.ai.enabled, state))
-        .child(toggle_row(move || t!("island.notify_done"), state.ai.kinds[0], state))
-        .child(toggle_row(move || t!("island.notify_question"), state.ai.kinds[1], state))
-        .child(toggle_row(move || t!("island.notify_scheduled"), state.ai.kinds[2], state))
-        .child(toggle_row(move || t!("island.notify_error"), state.ai.kinds[3], state))
-        .child(toggle_row(move || t!("island.sound"), state.sound_enabled, state))
-        .child(
-            text(move || ai_source_label(state))
-                .text_size(px(10.0))
-                .text_color(move || palette(state.dark.get()).faint),
-        )
-        .child(wechat_toggle_row(state))
-        .child(music_sources_section(state, media_state))
-        .child(shelf_settings(state, state.dark))
-        .child(update_settings(state, state.dark))
-        .child(translation_ui::settings_section(state.translation, state.dark))
-        .child(launcher_ui::settings_section(state.launcher, state.translation.shortcut, state.dark))
-        .child(section_label(move || t!("island.screenshot"), state))
-        .child(screenshot_ui::settings_section(state.screenshot, state.dark))
-        .child(section_label(move || t!("island.lyrics"), state))
-        .child(lyrics_folder_row(state))
-        .child(toggle_row(move || t!("island.lyrics_online"), state.lyrics.online, state))
-        .child(toggle_row(move || t!("island.lyrics_chinese"), state.lyrics.chinese, state))
-        .child(view().flex_1())
-        .child(
-            text(move || t!("island.about", version = "0.1.0"))
-                .text_size(px(11.0))
-                .text_color(move || palette(state.dark.get()).faint),
-        )
-        )
+                .absolute()
+                .left(px(0.0))
+                .top(px(7.0))
+                .w(px(3.0))
+                .h(px(16.0))
+                .rounded(px(2.0))
+                .bg(theme::ACCENT)
+        }))
 }
 
 fn section_label(label: impl Fn() -> String + 'static, state: SettingsState) -> impl IntoElement {
@@ -2042,43 +2959,160 @@ fn music_source_row(
 fn update_settings(state: SettingsState, dark: Signal<bool>) -> impl IntoElement {
     view()
         .flex_col()
-        .gap(px(7.0))
-        .child(section_label(move || t!("island.update_title"), state))
+        .gap(px(2.0))
         .child(
             input()
                 .value(move || state.update.endpoint.get())
                 .placeholder(move || t!("island.update_endpoint_placeholder"))
-                .placeholder_color(move || palette(dark.get()).faint)
+                .placeholder_color(theme::TEXT_PLACEHOLDER)
                 .text_color(move || palette(dark.get()).fg)
-                .bg(move || palette(dark.get()).input)
+                .bg(theme::WHITE_A06)
                 .h(px(30.0))
                 .px(px(10.0))
-                .rounded(px(8.0))
-                .on_change(move |text: &str| {
-                    state.update.endpoint.set(text.to_string());
+                .rounded(px(theme::CORNER_MD))
+                .text_size(px(12.0))
+                .on_change(move |value: &str| {
+                    state.update.endpoint.set(value.to_string());
                     save_settings(state);
                 }),
         )
-        .child(
-            view()
-                .flex_row()
-                .gap(px(8.0))
-                .child(pill(move || t!("island.update_check"), Rc::new(|| false), move || update_ui::check_now(state.update), dark))
-                .child(when(move || state.update.available.get().is_some(), move || {
-                    pill(move || t!("island.update_install"), Rc::new(|| false), move || update_ui::install_now(state.update), dark)
-                })),
-        )
-        .child(when(move || !state.update.status.get().is_empty(), move || {
-            text(move || state.update.status.get()).text_size(px(11.0)).text_color(move || update_ui::status_color(state.update, dark))
+        // `.update-panel__row`: the whole row is the button, 12px/16px with a 20px icon.
+        .child(update_row(
+            move || crate::ui::icons::REFRESH_CW,
+            move || t!("island.update_check"),
+            move || state.update.status.get(),
+            move || state.update.busy.get(),
+            move || !state.update.error.get().is_empty(),
+            dark,
+            move || update_ui::check_now(state.update),
+        ))
+        .child(when(move || state.update.available.get().is_some(), move || {
+            update_row(
+                move || crate::ui::icons::DOWNLOAD,
+                move || t!("island.update_install"),
+                move || {
+                    state
+                        .update
+                        .available
+                        .get()
+                        .map(|item| item.version)
+                        .unwrap_or_default()
+                },
+                move || state.update.busy.get(),
+                move || !state.update.error.get().is_empty(),
+                dark,
+                move || update_ui::install_now(state.update),
+            )
         }))
         .child(when(move || !state.update.error.get().is_empty(), move || {
-            text(move || state.update.error.get()).text_size(px(11.0)).text_color(move || palette(dark.get()).warning)
+            text(move || state.update.error.get())
+                .px(px(16.0))
+                .text_size(px(11.0))
+                .line_height(LineHeight::Multiple(1.5))
+                .text_color(Color::rgba(0xff, 0xd8, 0xdf, 255))
         }))
         .child(when(move || state.update.available.get().is_some(), move || {
-            view().flex_col().gap(px(3.0))
-                .child(text(move || state.update.available.get().and_then(|item| item.notes).unwrap_or_default()).text_size(px(10.0)).text_color(move || palette(dark.get()).muted))
-                .child(text(move || state.update.available.get().map(|item| update_ui::signature_note(&item)).unwrap_or_default()).text_size(px(10.0)).text_color(move || palette(dark.get()).faint))
+            view()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    text(move || {
+                        state
+                            .update
+                            .available
+                            .get()
+                            .and_then(|item| item.notes)
+                            .unwrap_or_default()
+                    })
+                    .px(px(16.0))
+                    .text_size(px(10.0))
+                    .line_height(LineHeight::Multiple(1.4))
+                    .text_color(theme::TEXT_2),
+                )
+                .child(
+                    text(move || {
+                        state
+                            .update
+                            .available
+                            .get()
+                            .map(|item| update_ui::signature_note(&item))
+                            .unwrap_or_default()
+                    })
+                    .px(px(16.0))
+                    .text_size(px(10.0))
+                    .line_height(LineHeight::Multiple(1.4))
+                    .text_color(theme::TEXT_3),
+                )
         }))
+}
+
+/// One `update-panel__row`: icon, title, and a 10px detail under it.
+fn update_row(
+    icon: impl Fn() -> &'static str + 'static,
+    title: impl Fn() -> String + 'static,
+    detail: impl Fn() -> String + Copy + 'static,
+    busy: impl Fn() -> bool + Copy + 'static,
+    failed: impl Fn() -> bool + Copy + 'static,
+    dark: Signal<bool>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(10.0))
+        .w_full()
+        .px(px(16.0))
+        .py(px(12.0))
+        .text_left()
+        .transition_colors()
+        .duration(140.0)
+        .hover(|s| s.bg(theme::WHITE_A06))
+        .on_press(on_press)
+        .child(
+            view()
+                .w(px(20.0))
+                .h(px(20.0))
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .text_color(move || {
+                    if busy() {
+                        theme::SKY
+                    } else {
+                        theme::TEXT_2
+                    }
+                })
+                .child(crate::ui::widgets::icon(icon(), 18.0)),
+        )
+        .child(
+            view()
+                .flex_col()
+                .flex_1()
+                .min_w(px(0.0))
+                .gap(px(1.0))
+                .child(
+                    text(title)
+                        .truncate()
+                        .text_size(px(14.0))
+                        .text_color(move || palette(dark.get()).fg),
+                )
+                .child(when(
+                    move || !detail().is_empty(),
+                    move || {
+                        text(detail)
+                            .truncate()
+                            .text_size(px(10.0))
+                            .line_height(LineHeight::Multiple(1.4))
+                            .text_color(move || {
+                                if failed() {
+                                    Color::rgba(0xff, 0xd8, 0xdf, 255)
+                                } else {
+                                    theme::TEXT_3
+                                }
+                            })
+                    },
+                )),
+        )
 }
 
 fn shelf_settings(state: SettingsState, dark: Signal<bool>) -> impl IntoElement {
@@ -2212,27 +3246,22 @@ fn pill(
         )
 }
 
+// `.clipboard-empty`: a 118px-tall centred plate, 13px semibold in text-3.
 fn empty_state(dark: Signal<bool>   ) -> impl IntoElement {
-    view().items_center().justify_center().py(px(36.0)).child(
-        text(move || t!("island.empty"))
-            .text_size(px(12.0))
-            .text_color(move || palette(dark.get()).faint),
-    )
+    clipboard_empty(t!("island.empty"), dark)
 }
 
 fn no_results(dark: Signal<bool>   ) -> impl IntoElement {
-    view().items_center().justify_center().py(px(36.0)).child(
-        text(move || t!("island.no_results"))
-            .text_size(px(12.0))
-            .text_color(move || palette(dark.get()).faint),
-    )
+    clipboard_empty(t!("island.no_results"), dark)
 }
 
-fn divider(dark: Signal<bool>   ) -> impl IntoElement {
-    view()
-        .h(px(1.0))
-        .w_full()
-        .bg(move || palette(dark.get()).border)
+fn clipboard_empty(label: String, dark: Signal<bool>) -> impl IntoElement {
+    view().h(px(118.0)).w_full().items_center().justify_center().child(
+        text(label)
+            .text_size(px(theme::BODY_SIZE))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(move || palette(dark.get()).muted),
+    )
 }
 
 fn save_settings(state: SettingsState) {

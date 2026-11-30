@@ -2,9 +2,9 @@
 
 use std::{cell::RefCell, sync::mpsc, thread, time::Duration};
 
-use nsh_core::{element::scroll, prelude::*};
+use nsh_core::{element::scroll, prelude::*, LineHeight};
 
-use crate::palette;
+use crate::ui::theme;
 use crate::qq::{self, Notification, Snapshot, Status};
 
 enum Command {
@@ -112,20 +112,9 @@ fn status_label(status: Status) -> String {
     }
 }
 
-fn mini(label: impl Fn() -> String + 'static, dark: Signal<bool>, press: impl Fn() + 'static) -> impl IntoElement {
-    text(label)
-        .flex_shrink(0.0)
-        .min_w(px(34.0))
-        .px(px(7.0))
-        .py(px(2.0))
-        .rounded(px(5.0))
-        .bg(move || palette(dark.get()).input)
-        .text_size(px(10.0))
-        .text_color(move || palette(dark.get()).muted)
-        .on_press(press)
-}
-
-pub fn panel(state: QqState, dark: Signal<bool>) -> impl IntoElement {
+/// `.qq-panel`: a 46px header over a hairline, then one row per notification — a 13px title over
+/// its 12px body, a hairline between rows, and a quiet fill under the pointer.
+pub fn panel(state: QqState, _dark: Signal<bool>) -> impl IntoElement {
     let needs_retry = move || {
         matches!(
             state.snapshot.get().status,
@@ -133,97 +122,152 @@ pub fn panel(state: QqState, dark: Signal<bool>) -> impl IntoElement {
         )
     };
     view()
+        .w_full()
+        .min_w(px(0.0))
         .flex_col()
-        .gap(px(5.0))
-        .px(px(18.0))
-        .py(px(6.0))
         .child(
             view()
+                .w_full()
+                .flex_shrink(0.0)
                 .flex_row()
                 .items_center()
-                .gap(px(6.0))
+                .gap(px(theme::SPACE_MD))
+                .min_h(px(46.0))
+                .pb(px(12.0))
+                .border_b(px(1.0))
+                .border_color(theme::WHITE_A09)
                 .child(
-                    text(move || t!("island.qq_title"))
-                        .text_size(px(12.0))
-                        .text_color(move || palette(dark.get()).muted),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(theme::SPACE_SM))
+                        .min_w(px(0.0))
+                        .child(crate::ui::widgets::icon(crate::ui::icons::MESSAGE_CIRCLE, 15.0))
+                        .child(
+                            text(move || t!("island.qq_title"))
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::TEXT_1),
+                        ),
                 )
                 .child(
                     text(move || status_label(state.snapshot.get().status))
+                        .truncate()
                         .text_size(px(10.0))
                         .text_color(move || match state.snapshot.get().status {
-                            Status::Listening => palette(dark.get()).success,
-                            Status::Error | Status::PermissionDenied | Status::PermissionRequired => palette(dark.get()).warning,
-                            _ => palette(dark.get()).faint,
+                            Status::Listening => theme::SUCCESS,
+                            Status::Error | Status::PermissionDenied | Status::PermissionRequired => theme::WARNING,
+                            _ => theme::TEXT_3,
                         }),
                 )
-                .child(view().flex_1()),
-        )
-        .child(
-            view()
-                .flex_row()
-                .justify_end()
-                .gap(px(4.0))
+                .child(view().flex_1())
                 .child(when(
                     move || matches!(
                         state.snapshot.get().status,
                         Status::PermissionDenied | Status::PermissionRequired
                     ),
-                    move || mini(move || t!("island.qq_settings"), dark, move || qq::request_access()),
+                    move || header_button(crate::ui::icons::SETTINGS, move || qq::request_access()),
                 ))
-                .child(mini(move || t!("island.qq_open"), dark, move || open(state)))
-                .child(when(needs_retry, move || mini(move || t!("island.qq_retry"), dark, move || retry(state))))
-                .child(mini(move || t!("island.qq_clear"), dark, move || clear(state))),
+                .child(header_button(crate::ui::icons::EXTERNAL_LINK, move || open(state)))
+                .child(when(needs_retry, move || {
+                    header_button(crate::ui::icons::REFRESH_CW, move || retry(state))
+                }))
+                .child(header_button(crate::ui::icons::X, move || clear(state))),
         )
         .child(when(
             move || state.snapshot.get().error.is_some(),
             move || {
                 text(move || state.snapshot.get().error.clone().unwrap_or_default())
-                    .text_size(px(10.0))
-                    .text_color(move || palette(dark.get()).warning)
+                    .w_full()
+                    .flex_shrink(0.0)
+                    .truncate()
+                    .pt(px(6.0))
+                    .text_size(px(11.0))
+                    .text_color(theme::WARNING)
             },
         ))
+        .child(when(move || state.items.get().is_empty(), move || {
+            // `.qq-panel__empty`: the mark, then one quiet line.
+            view()
+                .w_full()
+                .min_h(px(120.0))
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(theme::SPACE_MD))
+                .p(px(16.0))
+                .text_color(theme::TEXT_3)
+                .child(crate::ui::widgets::icon(crate::ui::icons::MESSAGE_CIRCLE, 36.0))
+                .child(
+                    text(move || t!("island.qq_empty"))
+                        .text_size(px(12.0))
+                        .text_color(theme::TEXT_3),
+                )
+        }))
+        .child(when(move || !state.items.get().is_empty(), move || {
+            scroll().flex_1().min_h(px(0.0)).w_full().child(
+                view()
+                    .w_full()
+                    .flex_col()
+                    .child(each(state.items, |item| item.id.clone(), move |item, _| {
+                        qq_row(state, item)
+                    })),
+            )
+        }))
+}
+
+/// `.qq-panel__item`: a 13px title over a 12px body, a hairline under it, a quiet fill on hover.
+fn qq_row(state: QqState, item: ReadSignal<Notification>) -> impl IntoElement {
+    let title = item.clone();
+    let body = item.clone();
+    view()
+        .w_full()
+        .flex_col()
+        .py(px(13.0))
+        .px(px(8.0))
+        .gap(px(2.0))
+        .rounded(px(theme::CORNER_MD))
+        .border_b(px(1.0))
+        .border_color(theme::WHITE_A06)
+        .hover(|s| s.bg(theme::WHITE_A04))
+        .on_press(move || open(state))
         .child(
             view()
-                .max_h(px(132.0))
                 .w_full()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(theme::SPACE_MD))
                 .child(
-                    scroll().scrollbar(false).child(
-                        view()
-                            .flex_col()
-                            .gap(px(3.0))
-                            .child(when(move || state.items.get().is_empty(), move || {
-                                text(move || t!("island.qq_empty"))
-                                    .text_size(px(11.0))
-                                    .text_color(move || palette(dark.get()).faint)
-                            }))
-                            .child(each(state.items, |item| item.id.clone(), move |item, _| {
-                                let result = item.get();
-                                let body_check = result.body.clone();
-                                let body_text = result.body.clone();
-                                view()
-                                    .flex_col()
-                                    .gap(px(1.0))
-                                    .px(px(7.0))
-                                    .py(px(4.0))
-                                    .rounded(px(6.0))
-                                    .bg(move || palette(dark.get()).input)
-                                    .on_press(move || open(state))
-                                    .child(
-                                        text(move || result.title.clone())
-                                            .text_size(px(11.0))
-                                            .text_color(move || palette(dark.get()).fg),
-                                    )
-                                    .child(when(move || !body_check.is_empty(), move || {
-                                        text({
-                                            let value = body_text.clone();
-                                            move || value.clone()
-                                        })
-                                            .truncate()
-                                            .text_size(px(9.5))
-                                            .text_color(move || palette(dark.get()).faint)
-                                    }))
-                            })),
-                    ),
+                    text(move || title.get().title)
+                        .flex_1()
+                        .truncate()
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::TEXT_1),
                 ),
         )
+        .child(when(move || !body.get().body.is_empty(), move || {
+            text(move || body.get().body)
+                .w_full()
+                .truncate()
+                .text_size(px(12.0))
+                .line_height(LineHeight::Multiple(1.45))
+                .text_color(theme::TEXT_3)
+        }))
+}
+
+/// `.qq-panel__actions .icon-button`: 28px, no fill until the pointer arrives.
+fn header_button(markup: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
+    view()
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(theme::CORNER_MD))
+        .text_color(theme::TEXT_3)
+        .hover(|s| s.bg(theme::WHITE_A08).text_color(white()))
+        .on_press(press)
+        .child(crate::ui::widgets::icon(markup, 15.0))
 }
