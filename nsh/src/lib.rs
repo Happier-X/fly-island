@@ -841,6 +841,7 @@ fn expanded_header(
                 .w(px(theme::ISLAND_ACTIONS_WIDTH))
                 .flex_row()
                 .items_center()
+                .justify_end()
                 .gap(px(4.0))
                 .child(when(move || ai_unseen(ai) > 0, move || {
                     widgets::count_badge(
