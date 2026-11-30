@@ -56,7 +56,7 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 9 | 歌词 | `CollapsedLyric` | `lyrics_ui.rs` | 待做 |
 | 10 | 翻译 | `src/components/translation/` | `translation_ui.rs` | 待做 |
 | 11 | 快捷启动 | `IslandLauncher*` | `launcher_ui.rs` | 待做 |
-| 12 | 文件暂存 | `IslandShelf*` | `file_shelf_ui.rs` | 待做 |
+| 12 | 文件暂存 | `IslandShelf*` | `file_shelf_ui.rs` | 视觉对齐完成（见下方逐项表）；多选条、固定徽标、动量动画未做 |
 | 13 | 截图工具 | `IslandScreenshot*` | `screenshot_ui.rs` / `screenshot_advanced_ui.rs` | 待做 |
 | 14 | 更新提示 | `IslandUpdater*` | `update_ui.rs` | 待做 |
 
@@ -90,6 +90,51 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 面板头（条数 / 收藏数 / 快捷键 / 清空） | `ClipboardPanelHeader` | 无 | **未做**：同上 |
 | 笔记、删除、复制回钩 | 行内编辑 + 二次确认 + 760ms 动效 | 无 | **未做**：四项功能不做 |
 | 聚焦描边 | `outline: 2px --color-focus-ring` 于各行内控件 | 无（键盘导航未做） | **未对齐**：键盘焦点环随键盘导航一起排期 |
+
+### 文件暂存页逐项核对（2026-12-01）
+
+参考 `FileShelfPanel.css`、`FileShelfItem.css`、`FileShelfBar.css`、`FileShelfPanel.tsx`。截图：`round3/shelf-125.png`、`round3/shelf-150.png`（8 个文件 = 行布局）、`round3/shelf-tiles-125.png`（3 个文件 = 磁贴布局）。两次截图都用临时数据喂入 `%APPDATA%\com.focusd.island.nshile-shelf.json`，截完已还原为空表。
+
+| 项 | Tauri | NSH 现状 | 结论 |
+|---|---|---|---|
+| 面板内边距 | `.shelf-panel` `padding: 12px 12px 10px` | `p(12)` / `pb(10)` | 已对齐 |
+| 面板间距 | `gap: var(--space-md)` = 12 | `gap(SPACE_MD)` | 已对齐 |
+| 面板底/描边 | `linear-gradient(145deg, white-a09, rgba(255,255,255,.018))` 叠 `rgba(20,20,25,.88)`，`inset 0 0 0 1px white-a09` | `SHELF_BG = rgba(20,20,25,224)` + 1px `WHITE_A09` 描边 | 已对齐（渐变层省略，见差异 1） |
+| 圆角 | `var(--island-panel-radius, 10px)` | `PANEL_RADIUS = 10` | 已对齐 |
+| 布局切换 | `getShelfLayout`：`≤4` 磁贴，`>4` 行 | 同判断（`items.len() <= 4`） | 已对齐 |
+| 磁贴网格 | `repeat(4, minmax(0,1fr))`，`gap: --space-xs` = 4 | 每格 145×118、`gap(SPACE_XS=4)`、不换行 | 已对齐（145 = (594-12)/4，见差异 2） |
+| 磁贴内部 | `grid-template-rows: 48px auto`、`gap: 10`、`padding: 16px 10px 0` | 48px 图 + 名称 + 尺寸，`gap(10)`、`pt(16)`、`px(10)` | 已对齐 |
+| 磁贴名称 | 12px / 600 / 行高 16 / 居中 / 扩展名 `--text-2` | 12px / `SEMIBOLD` / 居中 / 单色 `TEXT_1` | 名称文字已对齐；扩展名分色未做（差异 3） |
+| 磁贴尺寸行 | 11px / 行高 14 / `--text-3` / 等宽数字 | 11px / `TEXT_3` | 已对齐（等宽数字未设） |
+| 行布局 | `repeat(2, minmax(0,1fr))`，`grid-auto-rows: 44px`，`gap: 6px 4px` | 每行 295×44、`gap(SPACE_XS=4)` + `mb(2)` | 已对齐（295 = (594-4)/2） |
+| 行内部 | `grid-template-columns: 28px 1fr`、`gap: 10`、`padding: 0 10px 0 8px` | 28px 图 + 文本列，`gap(10)`、`pl(8)`、`pr(10)` | 已对齐 |
+| 行名称 / 尺寸 | 12.5px / 600，下方 11px `--text-3` | 12.5px / `SEMIBOLD`，11px `TEXT_3` | 已对齐 |
+| 图片块 | 磁贴 48 / 行 28；`--corner-md` 8（行用 `--corner-sm` 6）；无图时 `white-a06` 底 + 类型色 | 同尺寸、同圆角、`WHITE_A06` 底；无 Explorer 图标时按扩展名上类型色（`FILE_*`） | 已对齐 |
+| 悬停 / 选中 | 悬停 `white-a06`、选中 `white-a10`、140ms | 同，`transition().duration(140)` | 已对齐 |
+| 磁贴空位 | `.shelf-slot` 118 高、`gap: --space-sm`、11px / 600、`rgba(248,246,240,.3)`、`items < 4 && !query` 才出现 | `slot()` 同尺寸同字重同 alpha，条件同为 `< 4 && !query` | 已对齐 |
+| 底栏 | 28px、`gap: --space-md`、11px 提示 + 搜索 + 清空 | `bar()` 28px、`gap(SPACE_MD)`、11px 计数 + 加号 + 清空 | 已对齐 |
+| 搜索框 | 168×28、`grid-template-columns: 14px 1fr auto`、`padding: 0 6px 0 10px`、`white-a04` 底、1px `white-a08` 边、`--corner-md`、聚焦边 `rgba(248,246,240,.28)`、输入 12px | 同尺寸/底色/边框/圆角，`focus_within` 换 0.28 白边，12px 输入 | 已对齐 |
+| 搜索出现条件 | `layout === "rows" || query !== ""` | `items > 4 || !query.is_empty()` | 本轮修正（原来只在 >4 时出现） |
+| 清空 | `.shelf-clear-button` 28×28，二次确认变 `--color-danger` 底 | 28 高、两段式（再点一次才清），确认态用 `WARNING_SOFT` 文字 | 已对齐（确认态用文字色而非红底，见差异 4） |
+| 空态 | `.shelf-empty`：三张错开 ±16° 的文件卡 + 13px / 600 标题 + 11.5px 说明 | 同：88×56 画布、三张 32×40 卡 ±π/8、标题 13/`SEMIBOLD`、说明 11.5 | 已对齐（拖放时标题换成「松开以加入」） |
+| 无结果态 | `.shelf-panel__no-match` 居中 12px `--text-3` | 同 | 已对齐 |
+| 错误行 | `.shelf-panel__error` 12px `#ffc7a1` + 重试 | 12px `WARNING_SOFT` + 重试按钮 | 已对齐 |
+| 列表面板滚动条 | `scrollbar-width: thin`、thumb `rgba(248,246,240,.24)` | `scroll()` 默认 | **未对齐**：与剪贴板同一个限制（nsh-core 0.7.2 不能定制 scrollbar） |
+| 悬停抬起 | 悬停时图片 `translate 0 -2px` + 投影（行 `-1px`） | 无 | **未对齐**：`group_hover` 只调得到元素自身样式，图片是隔一层的子节点 |
+| 固定徽标 | 图片右下 15×15 白圆 + 深色描边（行 13×13） | 无 | **未做**：置顶只在操作行用 ★ 表示 |
+| 缺失 / 不可达 | 图片 `opacity .5 + grayscale`，名称删除线，`--text-3` | 尺寸文字换 `WARNING_SOFT`，图片不降饱和 | **未对齐**：没有 grayscale 滤镜，删除线也未设 |
+| 进场 / 离场动画 | `shelf-item-arrive` 520ms、`leave` 180ms | 无 | **未做** |
+| 操作按钮 | 磁贴 22×22 居中排在尺寸行位置（悬停替换），行 26×26 靠右；五个图标；删除悬停变红 | 行内悬停出现 22×22 文字符号（★ ↗ ⌖ ⧉ ✕），磁贴不出现 | **未对齐**：磁贴操作行未做，按钮是文字符号而非图标，删除悬停不变红 |
+| 多选条 | `.shelf-selection-bar` 28 高、`white-a08` 底 | 无（多选状态存在但无条） | **未做** |
+| 拖放高亮 | 面板描边变 `rgba(248,246,240,.5)` + 36px 内发光，列表/底栏降到 12% | 只有描边变色 | **未对齐**：没有 `filter`，无法降饱和/模糊列表 |
+| 拖出文件 | 原生拖拽放行 | `start_drag` + `request_file_drag` | 已对齐 |
+
+差异说明：
+
+1. **渐变层省略**：样式 API 没有线性渐变，用 `rgba(20,20,25,.88)` 单层压住面板；在深色底上两档 DPI 实测看不出差别。
+2. **磁贴/行宽写死**：`grid` 的多列 `1fr` 在 nsh-core 里没有等价物，`flex_wrap` 只能给固定宽度。145 / 295 是按内容宽 594 推出的，窗口宽度是契约固定的 620，所以成立；如果哪天允许改变展开宽度，这两处要跟着算。
+3. **扩展名分色**：Tauri 把名称拆成「主干 + 扩展名」两段，主干省略号、扩展名常显。NSH 名称是单个 `Text`，只能整体裁切；要复刻得先支持富文本段落，本轮不做。
+4. **清空确认态**：Tauri 变红底白字，NSH 用 `WARNING_SOFT` 文字提示，避免为一次二次确认再引入一个 danger 底色 token。
 
 ## 分页外壳
 

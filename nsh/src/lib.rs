@@ -740,7 +740,7 @@ fn expanded_island(
                     page_scroll(search_and_list(query, items, visible, dark))
                 }))
                 .child(when(move || page.get() == IslandPage::Shelf, move || {
-                    page_scroll(file_shelf_ui::panel(shelf, dark))
+                    page_scroll(file_shelf_ui::panel(shelf))
                 }))
                 .child(when(move || page.get() == IslandPage::Translation, move || {
                     page_scroll(translation_ui::island_panel(

@@ -31,6 +31,8 @@ pub const PANEL_RADIUS: f32 = 10.0;
 pub const CARD_RADIUS: f32 = 8.0;
 /// `--corner-sm`: the 6px corner the Tauri search field and note pills use.
 pub const CORNER_SM: f32 = 6.0;
+/// `--corner-md`: the 8px corner the shelf search field and file pictures use.
+pub const CORNER_MD: f32 = 8.0;
 /// `--corner-xs`: the 4px corner under a clipboard thumbnail.
 pub const CORNER_XS: f32 = 4.0;
 /// The header strip's height (`.island__header` min-height).
@@ -119,6 +121,22 @@ pub const WHITE_A10: Color = Color::rgba(255, 255, 255, 26);
 pub const WHITE_A12: Color = Color::rgba(255, 255, 255, 31);
 pub const WHITE_A16: Color = Color::rgba(255, 255, 255, 41);
 pub const WHITE_A18: Color = Color::rgba(255, 255, 255, 46);
+
+/// The warm warning tone `#ffc7a1` the shelf's error line uses.
+pub const WARNING_SOFT: Color = Color::rgba(255, 199, 161, 255);
+/// The shelf panel's own surface: `rgba(20, 20, 25, 0.88)` under a white 9% wash.
+pub const SHELF_BG: Color = Color::rgba(20, 20, 25, 224);
+/// File-type tints the shelf's pictures use, straight from `FileShelfItem.css`.
+pub const FILE_FOLDER: Color = Color::rgba(246, 195, 91, 255);
+pub const FILE_DOCUMENT: Color = Color::rgba(127, 178, 255, 255);
+pub const FILE_SHEET: Color = Color::rgba(95, 211, 141, 255);
+pub const FILE_SLIDES: Color = Color::rgba(255, 159, 90, 255);
+pub const FILE_ARCHIVE: Color = Color::rgba(233, 180, 76, 255);
+pub const FILE_AUDIO: Color = Color::rgba(195, 162, 255, 255);
+pub const FILE_VIDEO: Color = Color::rgba(255, 143, 184, 255);
+pub const FILE_IMAGE: Color = Color::rgba(255, 179, 127, 255);
+pub const FILE_CODE: Color = Color::rgba(95, 216, 224, 255);
+pub const FILE_APP: Color = Color::rgba(154, 168, 255, 255);
 
 /// The page dots' colors (`IslandHeader.css`, one capsule per page).
 pub const DOT_TODO: Color = ACCENT;

@@ -149,6 +149,7 @@ island:
   shelf_empty: Drop files here
   shelf_empty_note: Paths only; files are not copied
   shelf_drop_hint: Release to add
+  shelf_slot: Room for more
   shelf_add: Add
   shelf_search: Search files
   shelf_retry: Retry
