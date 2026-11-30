@@ -20,8 +20,8 @@
   <p>
     <img alt="Version" src="https://img.shields.io/github/v/release/Happier-X/fly-island?label=version">
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-0078D4">
-    <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8DB">
-    <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB">
+    <img alt="NSH" src="https://img.shields.io/badge/NSH-0.7.2-4B8BBE">
+    <img alt="Rust" src="https://img.shields.io/badge/Rust-2021-DEA584">
   </p>
 </div>
 
@@ -29,7 +29,7 @@
 
 ## What is this?
 
-FocuSD Island is a Windows desktop productivity app. Its floating island brings together tasks and daily notes, clipboard history, music controls, AI coding assistant status, quick translation, and message notifications.
+FocuSD Island is a Windows desktop productivity app. Its floating island brings together clipboard history, a file shelf, quick translation, peripheral battery levels, media controls, and message notifications.
 
 It runs as a lightweight, borderless, always-on-top floating island. Expand it when you need information, then return to the compact state and keep working.
 
@@ -45,19 +45,20 @@ I thought of the iPhone's Dynamic Island, which gathers notifications, timers, m
 
 FocuSD brings frequent actions from separate windows into one compact island:
 
-- **Tasks, daily notes, and archives**: manage today's tasks, mark them complete, set the active task, write a daily note, and browse saved days as cards or a timeline. Optionally carry unfinished tasks forward and save a day as Markdown.
-- **Text and image clipboard history**: search copied content and notes, favorite common items, add notes, remove entries, and copy an item back to the clipboard. Configure image capture, history size, and the global shortcut.
-- **Music and system audio**: control the Windows media session with previous, play/pause, and next actions; a live waveform reflects audio activity.
-- **AI status light**: lifecycle hooks show whether Codex or Claude Code is running, complete, or needs attention. Install or repair the hooks from Settings.
+- **Text and image clipboard history**: search copied content and copy an item back to the clipboard. Configure image capture, history size, and the global shortcut.
+- **File shelf**: drop files on the island to keep them handy; entries are stored as absolute paths and are never copied, and pinned items come first.
+- **Music and system audio**: control the Windows media session with previous, play/pause, and next actions; a live waveform reflects audio activity, and lyrics sources are configurable.
+- **AI event hints**: when Codex or Claude Code starts, finishes, or needs attention, the collapsed island shows a hint instead of taking over a panel.
+- **Peripheral battery levels**: read percentages reported by Bluetooth LE, HID, and Logitech receivers. The laptop's own battery is not read.
 - **DeepSeek quick translation**: open a separate translation window with a global shortcut, auto-detect Chinese/English or choose a direction, paste the latest clipboard text, and copy the result.
 - **QQ, WeChat, and QQ Mail**: switch between QQ, WeChat, and Mail from one row of brand tabs, with source actions alongside them. Review the latest 20 QQ notifications or emails, and open email bodies inside the island before returning to the list.
-- **Island appearance and startup**: choose classic or liquid-glass styling and system or pixel fonts; adjust size, opacity, colors, and top spacing; save up to six custom style presets, hide the island title, or enable launch at startup.
+- **Settings window**: ten categories (general, appearance, music, translation, clipboard, screenshot, launcher, messages, notifications, about) cover launch at startup, shortcuts, folders, and credentials.
 
-Tasks, clipboard history, and app preferences stay on the device. WeChat reminders do not read chat text, sender names, or exact unread counts. QQ notifications stay in memory for the current run; QQ Mail syncs only headers in the background and reads bodies on demand into memory. It does not download attachments, load remote images, or change read status.
+Clipboard history, the file shelf, and app preferences stay on the device. WeChat reminders do not read chat text, sender names, or exact unread counts. QQ notifications stay in memory for the current run; QQ Mail syncs only headers in the background and reads bodies on demand into memory. It does not download attachments, load remote images, or change read status.
 
 ## Getting started
 
-Expand the island to switch between tasks, music, clipboard, and messages. The settings button opens a separate window with category navigation. New installations use classic appearance, hide the island title, and display task text in white.
+Expand the island to switch between clipboard, file shelf, translation, music, battery, and messages; the dots in the island header are the page switcher. The settings button opens a separate window.
 
 ### Feature setup
 
@@ -73,10 +74,9 @@ Expand the island to switch between tasks, music, clipboard, and messages. The s
 
 ### Tech stack
 
-- Tauri 2 for the Windows desktop shell and native capabilities
-- React 19 + TypeScript for the interface and interactions
-- Rust for windows, shortcuts, clipboard, media, and file capabilities
-- pnpm for dependency management and project scripts
+- NSH 0.7.2 for the Windows desktop shell, layout, and rendering (pure Rust, no web front end, no JS runtime)
+- Rust for windows, tray, shortcuts, clipboard, media, and file capabilities
+- `nsh/host`: a host with its own Win32 message loop that handles DPI, drag and drop, edge snapping, and screenshot integration
 
 ## Community
 
@@ -92,33 +92,32 @@ The QR code expires; the current image says it is **valid before November 18**. 
 
 ### Build from source
 
-You need Windows 10/11, Node.js, pnpm, Rust, Visual Studio C++ Build Tools, and WebView2 Runtime.
+You need Windows 10/11, Rust with the pinned toolchain, the x64 MSVC target, Visual Studio C++ Build Tools, and the NSH CLI 0.7.2.
 
 ```powershell
 git clone https://github.com/Happier-X/fly-island.git
 cd fly-island
-pnpm install
-pnpm tauri dev
+nsh run nsh
 ```
 
-Run the unified checks:
+Run tests and checks:
 
 ```powershell
-pnpm check
+cargo test -p nsh
+cargo clippy -p nsh -p focusd-island-host
 ```
 
 ### Build a release
 
 ```powershell
-pnpm tauri build
+pwsh -NoProfile -File nsh/scripts/package.ps1
 ```
 
-The generated installers are placed in:
-
-- `src-tauri/target/release/bundle/nsis/fly-island_VERSION_x64-setup.exe`
-- `src-tauri/target/release/bundle/msi/fly-island_VERSION_x64_en-US.msi`
+The output lands in `nsh/.package/dist-VERSION/`: a portable zip, the Inno Setup installer, and `SHA256SUMS.txt`. The real program entry point is the `focusd-island-host.exe` built from `nsh/host/src/main.rs`; do not ship the default runner `nsh package` produces.
 
 You can also download the latest Windows x64 installers from [GitHub Releases](https://github.com/Happier-X/fly-island/releases/latest).
+
+Packaging, signing, and the update manifests (the `latest.json` bridge for Tauri 3.6.x and `nsh-update.json` for NSH) are documented in [docs/architecture/nsh-release.md](docs/architecture/nsh-release.md).
 
 ## Contributors
 

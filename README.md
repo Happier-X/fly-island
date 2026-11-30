@@ -5,7 +5,7 @@
 
   <p><a href="README.en.md">English</a> · 中文</p>
 
-  <p>一款 Windows 桌面效率工具，在屏幕顶部集中管理待办、剪贴板、音乐、AI 状态、快捷翻译和消息提醒。</p>
+  <p>一款 Windows 桌面效率工具，在屏幕顶部集中管理剪贴板、文件中转、音乐、外设电量、快捷翻译和消息提醒。</p>
 
   <p>
     <a href="https://island.flyliu.org/">在线预览</a>
@@ -20,8 +20,8 @@
   <p>
     <img alt="Version" src="https://img.shields.io/github/v/release/Happier-X/fly-island?label=version">
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-0078D4">
-    <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8DB">
-    <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB">
+    <img alt="NSH" src="https://img.shields.io/badge/NSH-0.7.2-4B8BBE">
+    <img alt="Rust" src="https://img.shields.io/badge/Rust-2021-DEA584">
   </p>
 </div>
 
@@ -29,7 +29,7 @@
 
 ## 这是什么
 
-一款 Windows 优先的灵动岛。集成微信、QQ、邮箱通知，剪贴板历史、快捷翻译、Codex状态灯、媒体控制、每日待办等功能
+一款 Windows 优先的灵动岛。集成微信、QQ、邮箱通知，剪贴板历史、文件中转、快捷翻译、外设电量、媒体控制等功能
 
 fly-island 以轻量、无边框、始终置顶的悬浮岛形式运行，它会在需要时展开，用完后回到紧凑状态，减少为了获取一条信息而切换窗口的次数。
 
@@ -47,19 +47,20 @@ fly-island 想解决的核心问题，是工作和学习过程中频繁的窗口
 
 fly-island 把分散在不同窗口中的高频操作放到一个可折叠、可展开的悬浮岛里：
 
-- **图文剪贴板历史**：记录复制过的文本和图片，搜索内容或备注、收藏常用项、添加备注、删除记录，并一键复制回剪贴板。历史数量、图片记录和全局唤出快捷键均可设置。
+- **图文剪贴板历史**：记录复制过的文本和图片，搜索内容，一键复制回剪贴板。历史数量、图片记录和全局唤出快捷键均可设置。
+- **文件中转**：把文件拖进岛里暂存，双击打开；保留绝对路径引用，不复制文件本体，置顶项排在前面。
 - **QQ、微信与 QQ 邮箱**：在同一行品牌导航中切换 QQ、微信和邮箱，工具按钮共用顶部一行；QQ 通知和邮箱各保留最近 20 项，邮件支持在岛内打开正文并返回列表。
 - **快捷翻译**：用全局快捷键打开独立翻译窗口，自动判断中英方向或手动指定；可从剪贴板填入原文并复制译文。
-- **AI 状态灯**：通过 Codex 和 Claude Code 生命周期钩子显示任务运行、完成或需要关注的状态，可在设置中安装或修复钩子。
-- **待办、每日笔记与归档**：管理当天任务、标记完成、设置当前任务；记录每日笔记并浏览历史归档。可选择自动结转未完成任务，将任务和笔记保存为 Markdown。
-- **音乐与系统音频**：通过 Windows 媒体会话切换上一首、播放/暂停和下一首，并用动态波形显示音频活动。
-- **外观与启动设置**：切换经典或液态玻璃外观、系统或像素字体，调整大小、透明度、颜色和顶部距离；保存最多 6 个自定义样式预设、控制标题显示和开机自启动。
+- **AI 事件提示**：Codex 或 Claude Code 开始、完成、需要关注时，收起的岛上冒出提示，不占用展开页。
+- **外设电量**：读取蓝牙、HID 和罗技接收器上报的电量，不读取笔记本自身电池。
+- **音乐与系统音频**：通过 Windows 媒体会话切换上一首、播放/暂停和下一首，并用动态波形显示音频活动；支持歌词来源设置。
+- **设置窗口**：常规、外观、音乐、翻译、剪贴板、截图、启动器、消息、通知、关于十个分类；开机自启、快捷键、目录都在这里配置。
 
-待办、剪贴板和应用设置保存在本机。微信提醒只表示微信请求了任务栏关注，不读取聊天正文、发送人或准确未读数。QQ 通知只保留在本次运行的内存中；QQ 邮箱后台仅同步邮件头，正文按需读取且只保留在内存，不下载附件、不加载远程图片，也不会改变邮件已读状态。
+剪贴板、文件中转和应用设置保存在本机。微信提醒只表示微信请求了任务栏关注，不读取聊天正文、发送人或准确未读数。QQ 通知只保留在本次运行的内存中；QQ 邮箱后台仅同步邮件头，正文按需读取且只保留在内存，不下载附件、不加载远程图片，也不会改变邮件已读状态。
 
 ## 使用说明
 
-展开岛屿即可切换待办、音乐、剪贴板和消息页面；设置按钮打开带分类侧栏的独立窗口。新用户默认使用经典外观，岛屿名称隐藏，任务文字为白色；设置中的样式预设可保存和恢复个性化布局。
+展开岛屿即可在剪贴板、文件中转、翻译、音乐、电量和消息之间切换，页头圆点是切页器；设置按钮打开独立设置窗口。
 
 ### 功能设置
 
@@ -75,10 +76,9 @@ fly-island 把分散在不同窗口中的高频操作放到一个可折叠、可
 
 ### 技术栈
 
-- Tauri 2：Windows 桌面应用外壳和原生能力
-- React 19 + TypeScript：前端界面和交互
-- Rust：窗口、快捷键、剪贴板、媒体和文件等桌面能力
-- pnpm：依赖安装与项目脚本
+- NSH 0.7.2：Windows 桌面外壳、布局与渲染（纯 Rust，无 Web 前端、无 JS 运行时）
+- Rust：窗口、托盘、快捷键、剪贴板、媒体和文件等桌面能力
+- `nsh/host`：自有 Win32 消息循环的宿主，负责 DPI、拖放、贴边与截图联动
 
 ## 用户交流群
 
@@ -94,35 +94,32 @@ fly-island 把分散在不同窗口中的高频操作放到一个可折叠、可
 
 ### 从源码构建
 
-需要 Windows 10/11、Node.js、pnpm、Rust、Visual Studio C++ Build Tools 和 WebView2 Runtime。
+需要 Windows 10/11、Rust（固定工具链）、x64 MSVC target、Visual Studio C++ Build Tools，以及 NSH CLI 0.7.2。
 
 ```powershell
 git clone https://github.com/Happier-X/fly-island.git
 cd fly-island
-pnpm install
-pnpm tauri dev
+nsh run nsh
 ```
 
-运行统一检查：
+运行测试与检查：
 
 ```powershell
-pnpm check
+cargo test -p nsh
+cargo clippy -p nsh -p focusd-island-host
 ```
 
 ### 构建 Release
 
 ```powershell
-pnpm tauri build
+pwsh -NoProfile -File nsh/scripts/package.ps1
 ```
 
-构建完成后，安装包位于：
-
-- `src-tauri/target/release/bundle/nsis/fly-island_版本号_x64-setup.exe`
-- `src-tauri/target/release/bundle/msi/fly-island_版本号_x64_en-US.msi`
+产物在 `nsh/.package/dist-<版本号>/`：便携 zip、Inno Setup 安装器、`SHA256SUMS.txt`。发布程序的完整入口是 `nsh/host/src/main.rs` 编出的 `focusd-island-host.exe`，不要用 `nsh package` 的默认 runner。
 
 也可以直接从 [GitHub Releases](https://github.com/Happier-X/fly-island/releases/latest) 下载 Windows x64 安装包。
 
-应用内更新（检查更新、签名与 `latest.json` 发布流程）见 [docs/updater.md](docs/updater.md)。
+打包、签名与更新清单（Tauri 3.6.x 的 `latest.json` 桥接包、NSH 的 `nsh-update.json`）见 [docs/architecture/nsh-release.md](docs/architecture/nsh-release.md)。
 
 ## 贡献致谢
 
