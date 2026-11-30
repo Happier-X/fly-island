@@ -45,9 +45,9 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 
 | # | 屏幕 | Tauri 参考 | NSH 落点 | 状态 |
 |---|---|---|---|---|
-| 1 | 收起胶囊 | `IslandCollapsedBar.tsx/.css` | `lib.rs::collapsed_island` | 进行中：38px 圆角胶囊、渐变、内嵌高光、9px 状态点带光晕、13px 摘要、计数、chevron 已落地，但**右侧计数与 chevron 被裁到窗口外**（见「阻塞」） |
-| 2 | 展开外壳 | `IslandShell.css` | `lib.rs::expanded_island` | 进行中：30px 圆角卡片、顶部柔光、投影、14px 分区间距、10px 圆角页面容器已落地；卡片横向上仍比窗口宽，右侧内容被裁 |
-| 3 | 页头（标题 / 页点 / 工具按钮） | `IslandHeader.tsx/.css` | `lib.rs::expanded_header` | 进行中：标题、图标、三个页点已对上；**搜索 / 设置 / 收起三个按钮落在窗口右边界之外**（见「阻塞」） |
+| 1 | 收起胶囊 | `IslandCollapsedBar.tsx/.css` | `lib.rs::collapsed_island` | 外壳完成：38px 圆角胶囊、渐变、内嵌高光、9px 状态点带光晕、13px 摘要、计数、chevron 全部在位，右内边距 18（实测 18.0，两档 DPI 都成立） |
+| 2 | 展开外壳 | `IslandShell.css` | `lib.rs::expanded_island` | 外壳完成：30px 圆角卡片、顶部柔光、投影、14px 分区间距、10px 圆角页面容器。**遗留**：所有面板竖着堆，总高超出 420（见「真正遗留的布局问题」） |
+| 3 | 页头（标题 / 页点 / 工具按钮） | `IslandHeader.tsx/.css` | `lib.rs::expanded_header` | 完成：单行 `relative` 行，标题与页点从左侧流式排布，工具按钮组 `absolute().left(462)` + `justify_end()` 右对齐，右内边距实测 20.0（两档 DPI） |
 | 4 | 剪贴板列表 | `ClipboardHistoryItemRow`、`ClipboardFilters` | `lib.rs::search_and_list` / `history_row` | 本轮完成：32px 搜索框（放大镜图标 + 清空按钮）、44px 行、30px 缩略图/图标、13px 单行预览、发丝分隔线、悬停淡底、26px 圆形复制与收藏按钮。未做：笔记、删除、全部/收藏筛选、面板头、复制成功回钩 |
 | 5 | 设置页 | `src/components/settings/` | `lib.rs` 设置区 | 待做 |
 | 6 | 消息（QQ / 微信 / 邮件） | `IslandMessages*`、`qq_ui.rs`、`mail_ui.rs` | 对应 `*_ui.rs` | 待做 |
@@ -102,4 +102,36 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 - 构建产物：`cargo build --manifest-path nsh/host/Cargo.toml`，运行 `nsh/host/target/debug/focusd-island-host.exe`。
 - 截图：`docs/assets/nsh-ui-parity/round1/` 下的 `x125-collapsed.png`、`x125-expanded.png`、`x150-collapsed.png`、`x150-expanded.png`，用 DPI-aware 的 `CopyFromScreen` 按 `NshWindow` 的物理矩形 1:1 抓取（`nsh/host/target/debug/focusd-island-host.exe`，抓前先退出已安装的 0.2.0 以避开单实例互斥，抓完恢复）。
 - DPI 说明：本机没有 100% 缩放的显示器，逻辑基准按 620×420 / 320×40 记录，不拍 100% 档。125% 档窗口 775×525 物理像素（= 620×420 逻辑），150% 档 930×630（= 620×420 逻辑），两者都是 DPI-aware 抓图，缩放已验证。
-- 逐屏与 Tauri 版并排比对：未完成。当前差异见上面「阻塞」一节，解决前不记作已验证。
+- 逐屏与 Tauri 版并排比对：外壳三屏已用同一套方式确认（下表的实测值），其余页面尚未开始。
+
+### 窗口尺寸与 DPI 契约（实测）
+
+同一次抓图里同时记录显示器 DPI、窗口 DPI、客户区物理尺寸与位图尺寸，两档 DPI 各一次：
+
+| 状态 | monitor_dpi | GetDpiForWindow | 客户区 | 位图 | 逻辑尺寸 | 误差 |
+|---|---|---|---|---|---|---|
+| 125% 收起 | 120 | 120 | 400×50 | 400×50 | 320×40 | 0 |
+| 125% 展开 | 120 | 120 | 775×525 | 775×525 | 620×420 | 0 |
+| 150% 收起 | 144 | 144 | 480×60 | 480×60 | 320×40 | 0 |
+| 150% 展开 | 144 | 144 | 930×630 | 930×630 | 620×420 | 0 |
+
+`monitor_dpi` 与 `GetDpiForWindow` 每次都相等，客户区 = 逻辑尺寸 × dpi/96，没有偏差，所以 `size()` / `center_on()` 与那段 watchdog 不需要改。
+
+### 右侧元素落点（实测，逻辑点）
+
+在页头带（y 22..44）逐列扫描亮像素，两档换算后：
+
+| 元素 | 125% | 150% | 设计值 |
+|---|---|---|---|
+| 标题图标 | 21.6..32.8 | 22..32.7 | `ISLAND_PADDING_X` = 20 起 |
+| 三个页点 | 104..177.6 | 104..178 | 24 宽、间距 12 |
+| 搜索按钮字形 | 500.8..512.8 | 500.7..513.3 | 按钮 490..524 |
+| 设置按钮字形 | 538.4..550.4 | 538.7..551.3 | 按钮 528..562 |
+| 收起按钮字形 | 578.4..587.2 | 578.7..587.3 | 按钮 566..600 |
+| 右内边距 | 20.0 | 20.0 | 20 |
+
+收起胶囊同法扫描：chevron 字形止于 298，按钮右缘 302，右内边距 18.0（与设计一致）。
+
+### `backdrop_blur` 实测结论
+
+`nsh-core` 0.7.2 确实有 `backdrop_blur` / `backdrop_saturate`，在展开卡片上挂 `backdrop_blur(px(22))` + 半透明底（`rgba(0,0,0,150)`）后：编译通过、运行时无报错，但卡片仍然是不透光的纯黑，背后的桌面完全没有透出或被模糊。说明宿主窗口的表面不采样桌面（或表面根自己刷了不透明底），真正的磨砂玻璃需要改窗口/表面合成方式，属于行为改动。已回退到渐变 + 投影模拟，代码里没有留下 `backdrop_blur`。
