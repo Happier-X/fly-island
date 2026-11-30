@@ -723,13 +723,12 @@ fn expanded_island(
             ai,
         ))
         .child(
-            // Fixed-height page area: the card is 420 tall and the header takes
-            // its share. `min_h(0)` keeps this box at the leftover height instead
-            // of growing to its content — a flex child's default `min-height:
-            // auto` is what pushed the search field out of the card — and the
-            // scroll view gives the pages the vertical scrolling Tauri gets from
-            // the browser.
-            scroll()
+            // Fixed page area: the card is 420 tall and the header takes its
+            // share. `min_h(0)` is what keeps it at the leftover height — a flex
+            // child's default `min-height: auto` grows to its content and pushes
+            // the page out of the card. Each page brings its own scroll view,
+            // like Tauri's pages; the area itself does not scroll.
+            view()
                 .flex_1()
                 .min_h(px(0.0))
                 .min_w(px(0.0))
@@ -738,40 +737,51 @@ fn expanded_island(
                 .rounded(px(theme::PANEL_RADIUS))
                 .overflow_hidden()
                 .child(when(move || page.get() == IslandPage::Clipboard, move || {
-                    search_and_list(query, items, visible, dark)
+                    page_scroll(search_and_list(query, items, visible, dark))
                 }))
-                .child(when(move || page.get() == IslandPage::Shelf, move || file_shelf_ui::panel(shelf, dark)))
+                .child(when(move || page.get() == IslandPage::Shelf, move || {
+                    page_scroll(file_shelf_ui::panel(shelf, dark))
+                }))
                 .child(when(move || page.get() == IslandPage::Translation, move || {
-                    translation_ui::island_panel(translation, translation_settings, settings_open, dark)
+                    page_scroll(translation_ui::island_panel(
+                        translation,
+                        translation_settings,
+                        settings_open,
+                        dark,
+                    ))
                 }))
                 .child(when(move || page.get() == IslandPage::Music, move || {
-                    view()
-                        .w_full()
-                        .min_w(px(0.0))
-                        .flex_col()
-                        .child(when(
-                            move || media_state.get().as_ref().is_some_and(|media| media.available),
-                            move || media_panel(media_state, dark),
-                        ))
-                        .child(when(
-                            move || !media_state.get().as_ref().is_some_and(|media| media.available),
-                            move || media_idle(media_state, dark),
-                        ))
-                        .child(when(
-                            move || media_state.get().as_ref().is_some_and(|media| media.available),
-                            move || lyrics_ui::panel(lyrics, media_state, dark),
-                        ))
+                    page_scroll(
+                        view()
+                            .w(px(theme::EXPANDED_WIDTH))
+                            .min_w(px(0.0))
+                            .flex_col()
+                            .child(when(
+                                move || media_state.get().as_ref().is_some_and(|media| media.available),
+                                move || media_panel(media_state, dark),
+                            ))
+                            .child(when(
+                                move || !media_state.get().as_ref().is_some_and(|media| media.available),
+                                move || media_idle(media_state, dark),
+                            ))
+                            .child(when(
+                                move || media_state.get().as_ref().is_some_and(|media| media.available),
+                                move || lyrics_ui::panel(lyrics, media_state, dark),
+                            )),
+                    )
                 }))
                 .child(when(move || page.get() == IslandPage::Battery, move || {
-                    battery_panel(batteries, dark)
+                    page_scroll(battery_panel(batteries, dark))
                 }))
                 .child(when(move || page.get() == IslandPage::Messages, move || {
-                    view()
-                        .w_full()
-                        .min_w(px(0.0))
-                        .flex_col()
-                        .child(wechat_panel(wechat, wechat_enabled, dark))
-                        .child(when(move || qq_enabled.get(), move || qq_ui::panel(qq, dark)))
+                    page_scroll(
+                        view()
+                            .w(px(theme::EXPANDED_WIDTH))
+                            .min_w(px(0.0))
+                            .flex_col()
+                            .child(wechat_panel(wechat, wechat_enabled, dark))
+                            .child(when(move || qq_enabled.get(), move || qq_ui::panel(qq, dark))),
+                    )
                 })),
         )
 }
@@ -874,6 +884,12 @@ fn expanded_header(
                         .on_press(move || window::set_expanded(expanded, false)),
                 ),
         )
+}
+
+/// One page's own scroll view. The page area gives it a bounded height, so the
+/// content scrolls inside the page instead of stretching the card.
+fn page_scroll(content: impl IntoElement) -> impl IntoElement {
+    scroll().w_full().h_full().child(content)
 }
 
 /// One page dot: the page's colour, lit while its page is the one showing.
