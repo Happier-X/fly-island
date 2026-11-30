@@ -149,6 +149,16 @@ island:
   shelf_empty: 把文件拖到这里
   shelf_empty_note: 只保存路径，不复制文件
   shelf_drop_hint: 松开以加入
+  battery_title: 外设电量
+  battery_count: "{count} 个设备"
+  battery_reading: 正在读取…
+  battery_empty_title: 没有读到外设电量
+  battery_empty_hint: 蓝牙或无线键鼠、耳机连接并上报电量后，会显示在这里。读不到的设备不会显示。
+  battery_kind_mouse: 鼠标
+  battery_kind_keyboard: 键盘
+  battery_kind_headset: 耳机
+  battery_kind_receiver: 无线接收器
+  battery_kind_other: 其他外设
   shelf_slot: 还能再放
   shelf_add: 添加
   shelf_search: 搜索文件

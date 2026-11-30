@@ -149,6 +149,16 @@ island:
   shelf_empty: Drop files here
   shelf_empty_note: Paths only; files are not copied
   shelf_drop_hint: Release to add
+  battery_title: Device battery
+  battery_count: "{count} devices"
+  battery_reading: Reading…
+  battery_empty_title: No peripheral battery found
+  battery_empty_hint: Bluetooth or wireless mice, keyboards and headsets show up here once they connect and report a level. Devices that cannot be read are left out.
+  battery_kind_mouse: Mouse
+  battery_kind_keyboard: Keyboard
+  battery_kind_headset: Headset
+  battery_kind_receiver: Wireless receiver
+  battery_kind_other: Other device
   shelf_slot: Room for more
   shelf_add: Add
   shelf_search: Search files

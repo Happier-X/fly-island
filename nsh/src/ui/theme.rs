@@ -35,6 +35,10 @@ pub const CORNER_SM: f32 = 6.0;
 pub const CORNER_MD: f32 = 8.0;
 /// `--corner-xs`: the 4px corner under a clipboard thumbnail.
 pub const CORNER_XS: f32 = 4.0;
+/// `--corner-xl` (12px): the cover once the page has lyrics.
+pub const CORNER_XL: f32 = 12.0;
+/// `--corner-2xl` (16px): the cover of a page without lyrics.
+pub const CORNER_2XL: f32 = 16.0;
 /// The header strip's height (`.island__header` min-height).
 pub const HEADER_HEIGHT: f32 = 34.0;
 /// A round icon button (`.icon-button`).
@@ -225,6 +229,51 @@ pub fn soft_glow(color: Color, blur: f32) -> Vec<BoxShadow> {
     }]
 }
 
+/// Tauri's island-page panel shadow (`TranslationPanel.css`): 16px down, 32px blur, 24% black.
+/// The 1px white ring is the panel's own border in NSH, so only the drop shadow lives here.
+pub fn panel_shadow() -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        offset_x: 0.0.into(),
+        offset_y: 16.0.into(),
+        blur: 32.0.into(),
+        spread: 0.0.into(),
+        color: Color::rgba(0, 0, 0, 61),
+        inset: false,
+    }]
+}
+
+/// `#ffb08a`: a device at 15% or under (`battery-device__value--low`).
+pub const BATTERY_LOW: Color = Color::rgba(0xff, 0xb0, 0x8a, 0xff);
+/// `#ffd479`: a device at 40% or under (`battery-device__value--medium`).
+pub const BATTERY_MEDIUM_TONE: Color = Color::rgba(0xff, 0xd4, 0x79, 0xff);
+
+/// `linear-gradient(150deg, #2c2c33, #19191d)` without a cover, read as its middle tone: the style
+/// API has no linear gradient.
+pub const ARTWORK_BG: Color = Color::rgba(0x24, 0x24, 0x29, 0xff);
+
+/// The cover's own shadow (`MusicPlayerPanel.css`): 10px down, 28px blur, 45% black, plus a 1px
+/// white-8% inner edge.
+pub fn artwork_shadow() -> Vec<BoxShadow> {
+    vec![
+        BoxShadow {
+            offset_x: 0.0.into(),
+            offset_y: 10.0.into(),
+            blur: 28.0.into(),
+            spread: 0.0.into(),
+            color: Color::rgba(0, 0, 0, 115),
+            inset: false,
+        },
+        BoxShadow {
+            offset_x: 0.0.into(),
+            offset_y: 0.0.into(),
+            blur: 0.0.into(),
+            spread: 1.0.into(),
+            color: WHITE_A08,
+            inset: true,
+        },
+    ]
+}
+
 /// The glow behind a page dot, `color` at 46%.
 pub fn dot_glow(color: Color) -> Vec<BoxShadow> {
     soft_glow(alpha(color, 118), 12.0)
@@ -245,4 +294,60 @@ pub fn dot_glow_active(color: Color) -> Vec<BoxShadow> {
 pub fn alpha(base: Color, alpha: u8) -> Color {
     let (r, g, b, _) = base.to_f64();
     Color::rgba((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, alpha)
+}
+
+#[cfg(test)]
+mod tests {
+    //! These pin the tokens to the Tauri stylesheets they were read from, so a value cannot drift
+    //! away from the reference without a test saying so.
+
+    use super::*;
+
+    #[test]
+    fn radii_match_the_tauri_tokens() {
+        // styles/tokens.css: --island-panel-radius 10, --corner-md 8, --corner-sm 6,
+        // --corner-xl 12, --corner-2xl 16, --corner-xs 4.
+        assert_eq!(PANEL_RADIUS, 10.0);
+        assert_eq!(CORNER_MD, 8.0);
+        assert_eq!(CORNER_SM, 6.0);
+        assert_eq!(CORNER_XL, 12.0);
+        assert_eq!(CORNER_2XL, 16.0);
+        assert_eq!(CORNER_XS, 4.0);
+    }
+
+    #[test]
+    fn fonts_and_whitespace_match() {
+        assert_eq!(BODY_SIZE, 13.0);
+        assert_eq!(EXPANDED_WIDTH, 620.0);
+        assert_eq!(ISLAND_PADDING_X, 20.0);
+    }
+
+    #[test]
+    fn whites_and_tones_match_the_stylesheets() {
+        // tokens.css: --text-1 rgba(248,246,240,.96); TranslationPanel.css #ff9aa9 for the error
+        // line, rgba(240,240,243,.92) for the primary button and #101013 for its label.
+        assert_eq!(TEXT_1, Color::rgba(248, 246, 240, 245));
+        assert_eq!(DANGER_TEXT, Color::rgba(0xff, 0x9a, 0xa9, 255));
+        assert_eq!(PRIMARY_SOFT, Color::rgba(240, 240, 243, 235));
+        assert_eq!(ON_PRIMARY, Color::rgba(0x10, 0x10, 0x13, 255));
+        // PeripheralBatteryPanel.css: --value--low #ffb08a, --value--medium #ffd479.
+        assert_eq!(BATTERY_LOW, Color::rgba(0xff, 0xb0, 0x8a, 255));
+        assert_eq!(BATTERY_MEDIUM_TONE, Color::rgba(0xff, 0xd4, 0x79, 255));
+        // MusicPlayerPanel.css: the artwork's gradient from #2c2c33 to #19191d, read as its middle.
+        assert_eq!(ARTWORK_BG, Color::rgba(0x24, 0x24, 0x29, 255));
+        // tokens.css: --color-white-a09 and --color-white-a08.
+        assert_eq!(WHITE_A09, Color::rgba(255, 255, 255, 23));
+        assert_eq!(WHITE_A08, Color::rgba(255, 255, 255, 20));
+    }
+
+    #[test]
+    fn panel_shadow_matches_the_translation_panel() {
+        // TranslationPanel.css: box-shadow 0 16px 32px rgba(0,0,0,.24).
+        let layers = panel_shadow();
+        assert_eq!(layers.len(), 1);
+        assert_eq!(layers[0].offset_y, px(16.0));
+        assert_eq!(layers[0].blur, px(32.0));
+        assert_eq!(layers[0].color, Color::rgba(0, 0, 0, 61));
+        assert!(!layers[0].inset);
+    }
 }

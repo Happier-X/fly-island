@@ -41,7 +41,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use nsh_core::{element::input, prelude::*, Color};
+use nsh_core::{element::input, prelude::*, Color, LineHeight};
 
 use ai::{AgentSession, AgentState, AiSnapshot};
 use battery::PeripheralBatteryDevice;
@@ -542,7 +542,7 @@ pub fn App() -> impl IntoElement {
         .items_center()
         .justify_center()
         .child(when(expanded, move || {
-            expanded_island(expanded, settings_open, page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, wechat, wechat_enabled, qq, qq_enabled)
+            expanded_island(expanded, settings_open, page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, read_batteries.clone(), wechat, wechat_enabled, qq, qq_enabled)
         }))
         .child(when(move || !expanded.get(), move || {
             collapsed_island(expanded, shelf, shelf_show_count, items, dark, ai_state, media_state, lyrics)
@@ -697,6 +697,7 @@ fn expanded_island(
     launcher: LauncherState,
     launcher_settings: LauncherSettingsState,
     batteries: Signal<Vec<PeripheralBatteryDevice>>,
+    read_batteries: Rc<dyn Fn()>,
     wechat: Signal<(bool, Option<u64>)>,
     wechat_enabled: Signal<bool>,
     qq: qq_ui::QqState,
@@ -751,37 +752,13 @@ fn expanded_island(
                     ))
                 }))
                 .child(when(move || page.get() == IslandPage::Music, move || {
-                    page_scroll(
-                        view()
-                            .w(px(theme::EXPANDED_WIDTH))
-                            .min_w(px(0.0))
-                            .flex_col()
-                            .child(when(
-                                move || media_state.get().as_ref().is_some_and(|media| media.available),
-                                move || media_panel(media_state, dark),
-                            ))
-                            .child(when(
-                                move || !media_state.get().as_ref().is_some_and(|media| media.available),
-                                move || media_idle(media_state, dark),
-                            ))
-                            .child(when(
-                                move || media_state.get().as_ref().is_some_and(|media| media.available),
-                                move || lyrics_ui::panel(lyrics, media_state, dark),
-                            )),
-                    )
+                    page_scroll(music_page(media_state, dark, lyrics, settings_open))
                 }))
                 .child(when(move || page.get() == IslandPage::Battery, move || {
-                    page_scroll(battery_panel(batteries, dark))
+                    page_scroll(battery_panel(batteries, read_batteries.clone()))
                 }))
                 .child(when(move || page.get() == IslandPage::Messages, move || {
-                    page_scroll(
-                        view()
-                            .w(px(theme::EXPANDED_WIDTH))
-                            .min_w(px(0.0))
-                            .flex_col()
-                            .child(wechat_panel(wechat, wechat_enabled, dark))
-                            .child(when(move || qq_enabled.get(), move || qq_ui::panel(qq, dark))),
-                    )
+                    page_scroll(messages_page(wechat, wechat_enabled, qq, qq_enabled, dark))
                 })),
         )
 }
@@ -1057,86 +1034,337 @@ fn open_cindy(ai: AiState) {
     });
 }
 
-fn battery_panel(batteries: Signal<Vec<PeripheralBatteryDevice>>, dark: Signal<bool>   ) -> impl IntoElement {
+/// `PeripheralBatteryPanel.css`: a 14px heading with its count and a refresh disc, then one
+/// 52px card per device — its kind's icon, its name and kind, and the level over a 4px bar.
+fn battery_panel(
+    batteries: Signal<Vec<PeripheralBatteryDevice>>,
+    refresh: Rc<dyn Fn()>,
+) -> impl IntoElement {
+    let count = move || batteries.get().len();
     view()
-        .flex_row()
         .w_full()
-        .items_center()
-        .gap(px(6.0))
-        .px(px(14.0))
-        .pb(px(6.0))
+        .min_w(px(0.0))
+        .flex_col()
+        .gap(px(theme::SPACE_MD))
+        .pt(px(16.0))
+        .pb(px(18.0))
         .child(
-            text("🔋")
-                .text_size(px(12.0))
-                .text_color(move || palette(dark.get()).muted),
+            view()
+                .w_full()
+                .flex_shrink(0.0)
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(theme::SPACE_MD))
+                .px(px(4.0))
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_shrink(0.0)
+                        .items_center()
+                        .gap(px(theme::SPACE_SM))
+                        .min_w(px(0.0))
+                        .child(
+                            text(move || t!("island.battery_title"))
+                                .text_size(px(14.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme::TEXT_1),
+                        )
+                        .child(
+                            text(move || {
+                                if count() == 0 {
+                                    t!("island.battery_reading").to_string()
+                                } else {
+                                    t!("island.battery_count", count = count()).to_string()
+                                }
+                            })
+                            .text_size(px(11.0))
+                            .text_color(theme::TEXT_3),
+                        ),
+                )
+                .child(
+                    view()
+                        .w(px(28.0))
+                        .h(px(28.0))
+                        .flex_shrink(0.0)
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(14.0))
+                        .text_color(theme::TEXT_2)
+                        .hover(|s| s.bg(theme::WHITE_A08).text_color(theme::TEXT_1))
+                        .on_press(move || refresh())
+                        .child(crate::ui::widgets::icon(crate::ui::icons::REFRESH_CW, 15.0)),
+                ),
+        )
+        .child(when(move || count() == 0, move || {
+            // `.battery-empty`: the mark, a title and one line of why, centred in the page.
+            view()
+                .flex_1()
+                .min_h(px(150.0))
+                .w_full()
+                .items_center()
+                .justify_center()
+                .flex_col()
+                .gap(px(theme::SPACE_SM))
+                .p(px(theme::SPACE_MD))
+                .text_color(theme::TEXT_3)
+                .child(crate::ui::widgets::icon(crate::ui::icons::BATTERY_MEDIUM, 22.0))
+                .child(
+                    text(move || t!("island.battery_empty_title"))
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::TEXT_2),
+                )
+                .child(
+                    text(move || t!("island.battery_empty_hint"))
+                        .max_w(px(280.0))
+                        .text_size(px(11.0))
+                        .line_height(LineHeight::Multiple(1.5))
+                        .text_color(theme::TEXT_3),
+                )
+        }))
+        .child(when(move || count() > 0, move || {
+            scroll().flex_1().min_h(px(0.0)).w_full().child(
+                view()
+                    .w_full()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .px(px(2.0))
+                    .child(each(batteries, |device| device.id.clone(), |device, _| {
+                        battery_device(device)
+                    })),
+            )
+        }))
+}
+
+/// `.battery-device`: 52px tall, white 4% with a white 6% inner edge, the level at the right.
+fn battery_device(device: ReadSignal<PeripheralBatteryDevice>) -> impl IntoElement {
+    let level = move || device.get().level;
+    let tone = move || battery_tone(level());
+    view()
+        .w_full()
+        .min_h(px(52.0))
+        .flex_row()
+        .items_center()
+        .gap(px(10.0))
+        .px(px(10.0))
+        .py(px(8.0))
+        .rounded(px(12.0))
+        .bg(theme::WHITE_A04)
+        .border(px(1.0))
+        .border_color(theme::WHITE_A06)
+        .child(
+            view()
+                .w(px(34.0))
+                .h(px(34.0))
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .rounded(px(10.0))
+                .bg(theme::WHITE_A08)
+                .text_color(theme::TEXT_1)
+                .child(crate::ui::widgets::icon(battery_kind_icon(device), 19.0)),
         )
         .child(
-            text(move || {
-                batteries
-                    .get()
-                    .iter()
-                    .take(4)
-                    .map(|device| format!("{} {}%", device.name, device.level))
-                    .collect::<Vec<_>>()
-                    .join(" · ")
-            })
-            .flex_1()
-            .truncate()
-            .text_size(px(10.5))
-            .text_color(move || palette(dark.get()).muted),
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex_col()
+                .gap(px(1.0))
+                .child(
+                    text(move || device.get().name)
+                        .truncate()
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::TEXT_1),
+                )
+                .child(
+                    text(move || battery_kind_label(device.get().kind))
+                        .truncate()
+                        .text_size(px(10.0))
+                        .text_color(theme::TEXT_3),
+                ),
+        )
+        .child(
+            view()
+                .w(px(84.0))
+                .flex_shrink(0.0)
+                .flex_col()
+                .items_end()
+                .gap(px(4.0))
+                .child(
+                    text(move || format!("{}%", level()))
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(move || battery_tone_color(tone())),
+                )
+                .child(
+                    view()
+                        .w_full()
+                        .h(px(4.0))
+                        .rounded(px(2.0))
+                        .overflow_hidden()
+                        .bg(theme::WHITE_A10)
+                        .child(
+                            view()
+                                .h_full()
+                                .rounded(px(2.0))
+                                .w(move || px(84.0 * level() as f32 / 100.0))
+                                .bg(move || battery_tone_color(tone())),
+                        ),
+                ),
         )
 }
 
+/// Tauri's `levelTone`: 15% and under is low, 40% and under medium, the rest the page's text.
+fn battery_tone(level: u8) -> u8 {
+    if level <= 15 {
+        0
+    } else if level <= 40 {
+        1
+    } else {
+        2
+    }
+}
+
+fn battery_tone_color(tone: u8) -> Color {
+    match tone {
+        0 => theme::BATTERY_LOW,
+        1 => theme::BATTERY_MEDIUM_TONE,
+        _ => theme::TEXT_1,
+    }
+}
+
+fn battery_kind_icon(device: ReadSignal<PeripheralBatteryDevice>) -> &'static str {
+    match device.get().kind {
+        battery::PeripheralKind::Mouse => crate::ui::icons::MOUSE,
+        battery::PeripheralKind::Keyboard => crate::ui::icons::KEYBOARD,
+        battery::PeripheralKind::Headset => crate::ui::icons::HEADPHONES,
+        battery::PeripheralKind::Receiver => crate::ui::icons::BLUETOOTH,
+        battery::PeripheralKind::Other => crate::ui::icons::CPU,
+    }
+}
+
+fn battery_kind_label(kind: battery::PeripheralKind) -> String {
+    match kind {
+        battery::PeripheralKind::Mouse => t!("island.battery_kind_mouse").to_string(),
+        battery::PeripheralKind::Keyboard => t!("island.battery_kind_keyboard").to_string(),
+        battery::PeripheralKind::Headset => t!("island.battery_kind_headset").to_string(),
+        battery::PeripheralKind::Receiver => t!("island.battery_kind_receiver").to_string(),
+        battery::PeripheralKind::Other => t!("island.battery_kind_other").to_string(),
+    }
+}
+
+/// `.message-panel`: the sources one under the other, 2px in from the page's edges — the WeChat
+/// reminders first, then QQ's notifications.
+fn messages_page(
+    wechat: Signal<(bool, Option<u64>)>,
+    wechat_enabled: Signal<bool>,
+    qq: qq_ui::QqState,
+    qq_enabled: Signal<bool>,
+    dark: Signal<bool>,
+) -> impl IntoElement {
+    view()
+        .w_full()
+        .min_w(px(0.0))
+        .flex_col()
+        .gap(px(theme::SPACE_MD))
+        .px(px(2.0))
+        .pt(px(4.0))
+        .child(wechat_panel(wechat, wechat_enabled, dark))
+        .child(when(move || qq_enabled.get(), move || qq_ui::panel(qq, dark)))
+}
+
+/// WeChat's reminders: the same 46px header as the QQ panel over the text that says whether the
+/// island is listening, and the way to open WeChat when it is.
 fn wechat_panel(
     wechat: Signal<(bool, Option<u64>)>,
     enabled: Signal<bool>,
     dark: Signal<bool>,
 ) -> impl IntoElement {
+    let listening = move || enabled.get() && wechat.get().0;
     view()
-        .flex_row()
         .w_full()
+        .flex_shrink(0.0)
+        .flex_col()
+        .child(
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .gap(px(theme::SPACE_MD))
+                .min_h(px(46.0))
+                .pb(px(12.0))
+                .border_b(px(1.0))
+                .border_color(theme::WHITE_A09)
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(theme::SPACE_SM))
+                        .min_w(px(0.0))
+                        .child(crate::ui::widgets::icon(crate::ui::icons::MESSAGE_CIRCLE, 15.0))
+                        .child(
+                            text(move || t!("island.wechat"))
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::TEXT_1),
+                        ),
+                )
+                .child(
+                    text(move || wechat_state_label(wechat, enabled))
+                        .truncate()
+                        .text_size(px(10.0))
+                        .text_color(move || {
+                            if listening() {
+                                theme::SUCCESS
+                            } else {
+                                theme::TEXT_3
+                            }
+                        }),
+                )
+                .child(view().flex_1())
+                .child(when(listening, move || {
+                    message_action(move || t!("island.wechat_open"), wechat_request_focus)
+                })),
+        )
+        .child(view().w(px(0.0)).h(px(0.0)).bg(move || palette(dark.get()).bg))
+}
+
+/// Whether the island is listening for WeChat reminders, as the panel's one line says.
+fn wechat_state_label(wechat: Signal<(bool, Option<u64>)>, enabled: Signal<bool>) -> String {
+    if !enabled.get() {
+        return t!("island.wechat_disabled").to_string();
+    }
+    let (available, pending) = wechat.get();
+    if available && pending.is_some() {
+        t!("island.wechat_pending").to_string()
+    } else if available {
+        t!("island.wechat_listening").to_string()
+    } else {
+        t!("island.wechat_missing").to_string()
+    }
+}
+
+/// `.message-action`: a 30px pill with a white-8% fill and a white-10% edge.
+fn message_action(label: impl Fn() -> String + 'static, press: impl Fn() + 'static) -> impl IntoElement {
+    view()
+        .h(px(30.0))
+        .flex_shrink(0.0)
+        .px(px(12.0))
+        .flex_row()
         .items_center()
-        .gap(px(6.0))
-        .px(px(14.0))
-        .pb(px(6.0))
-        .child(
-            text("💬")
-                .text_size(px(12.0))
-                .text_color(move || palette(dark.get()).accent),
-        )
-        .child(
-            text(move || t!("island.wechat"))
-                .text_size(px(11.0))
-                .text_color(move || palette(dark.get()).fg),
-        )
-        .child(
-            text(move || {
-                if !enabled.get() {
-                    t!("island.wechat_disabled")
-                } else {
-                    let (available, pending) = wechat.get();
-                    if available && pending.is_some() {
-                        t!("island.wechat_pending")
-                    } else if available {
-                        t!("island.wechat_listening")
-                    } else {
-                        t!("island.wechat_missing")
-                    }
-                }
-            })
-            .flex_1()
-            .text_size(px(10.0))
-            .text_color(move || palette(dark.get()).muted),
-        )
-        .child(when(
-            move || enabled.get() && wechat.get().0,
-            move || {
-                text(move || t!("island.wechat_open"))
-                    .text_size(px(10.0))
-                    .text_color(move || palette(dark.get()).accent)
-                    .on_press(wechat_request_focus)
-            },
-        ))
+        .justify_center()
+        .gap(px(theme::SPACE_SM))
+        .rounded(px(15.0))
+        .bg(theme::WHITE_A08)
+        .border(px(1.0))
+        .border_color(theme::WHITE_A10)
+        .text_size(px(12.0))
+        .text_color(theme::TEXT_1)
+        .hover(|s| s.bg(theme::WHITE_A16).text_color(white()))
+        .on_press(press)
+        .child(text(label))
 }
 
 fn wechat_toggle_row(state: SettingsState   ) -> impl IntoElement {
@@ -1202,95 +1430,393 @@ fn qq_toggle_row(state: SettingsState) -> impl IntoElement {
             state.dark,
         ))
 }
-fn media_panel(media_state: Signal<Option<MediaState>>, dark: Signal<bool>   ) -> impl IntoElement {
+/// `.music-player`: the song's head, its lyrics when there are any, the progress and the
+/// transport, 12px apart inside a 12px inset. The panel is the page, like Tauri's.
+const MUSIC_INSET: f32 = 12.0;
+
+/// The page's inner width: the card minus the inset on both sides. Tauri's progress bar spans it,
+/// so the drag maths below work in these units.
+const PROGRESS_WIDTH: f32 = theme::EXPANDED_WIDTH - MUSIC_INSET * 2.0;
+
+fn music_page(
+    media_state: Signal<Option<MediaState>>,
+    dark: Signal<bool>,
+    lyrics: LyricsState,
+    settings_open: Signal<bool>,
+) -> impl IntoElement {
+    let available = move || media_state.get().as_ref().is_some_and(|media| media.available);
+    let singing = move || !lyrics.lines.get().is_empty();
     view()
-        .flex_col()
         .w_full()
-        .gap(px(3.0))
-        .px(px(14.0))
-        .pb(px(5.0))
+        .min_w(px(0.0))
+        .p(px(MUSIC_INSET))
+        .flex_col()
+        .gap(px(12.0))
+        .child(when(available, move || music_head(media_state, dark, settings_open, singing)))
+        .child(when(move || !available(), move || media_idle(media_state, dark)))
+        .child(when(move || available() && singing(), move || lyrics_ui::panel(lyrics, media_state, dark)))
+        .child(when(available, move || media_progress(media_state, dark)))
+        .child(when(available, move || music_transport(media_state, dark)))
+}
+
+/// `.music-player__head`: the cover, the track over its artist and source, and the aside with the
+/// equalizer and the way to the lyrics settings. With lyrics the cover and the type step down so
+/// the words keep the room.
+fn music_head(
+    media_state: Signal<Option<MediaState>>,
+    dark: Signal<bool>,
+    settings_open: Signal<bool>,
+    singing: impl Fn() -> bool + Copy + 'static,
+) -> impl IntoElement {
+    let track = move || media_state.get().and_then(|media| media.title).unwrap_or_default();
+    let artist = move || {
+        media_state
+            .get()
+            .and_then(|media| media.artist)
+            .filter(|artist| !artist.is_empty())
+            .unwrap_or_else(|| t!("island.media_unknown").to_string())
+    };
+    // `[album, source].filter(Boolean).join(" · ")`: where the song comes from, when it says.
+    let source = move || {
+        let Some(media) = media_state.get() else {
+            return String::new();
+        };
+        let label = media
+            .sessions
+            .iter()
+            .find(|session| Some(&session.id) == media.active_session_id.as_ref())
+            .map(|session| session.label.clone())
+            .or_else(|| media.source_app.clone())
+            .unwrap_or_default();
+        [media.album, Some(label)]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    };
+    view()
+        .flex_row()
+        .w_full()
+        .min_w(px(0.0))
+        .items_center()
+        .gap(move || px(if singing() { 12.0 } else { 16.0 }))
+        .child(music_artwork(media_state, singing))
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex_col()
+                .gap(move || px(if singing() { 1.0 } else { 3.0 }))
+                .child(
+                    text(track)
+                        .truncate()
+                        .text_size(move || px(if singing() { 15.0 } else { 20.0 }))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(LineHeight::Multiple(1.3))
+                        .text_color(theme::TEXT_1),
+                )
+                .child(
+                    text(artist)
+                        .truncate()
+                        .text_size(move || px(if singing() { 13.0 } else { 14.0 }))
+                        .text_color(theme::TEXT_2),
+                )
+                .child(
+                    text(source)
+                        .truncate()
+                        .text_size(px(12.0))
+                        .text_color(theme::TEXT_3),
+                ),
+        )
+        .child(
+            view()
+                .flex_shrink(0.0)
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .child(music_equalizer(media_state, dark))
+                .child(music_icon_button(crate::ui::icons::MIC, move || settings_open.set(true))),
+        )
+}
+
+/// `.music-player__artwork`: 112px without lyrics, 52px with them, the cover or a quiet note.
+fn music_artwork(
+    media_state: Signal<Option<MediaState>>,
+    singing: impl Fn() -> bool + Copy + 'static,
+) -> impl IntoElement {
+    let thumbnail = move || media_state.get().and_then(|media| media.thumbnail).unwrap_or_default();
+    view()
+        .flex_shrink(0.0)
+        .w(move || px(if singing() { 52.0 } else { 112.0 }))
+        .h(move || px(if singing() { 52.0 } else { 112.0 }))
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .rounded(move || px(if singing() { theme::CORNER_XL } else { theme::CORNER_2XL }))
+        .bg(theme::ARTWORK_BG)
+        .shadow(theme::artwork_shadow())
+        .text_color(theme::TEXT_3)
+        .child(when(move || !thumbnail().is_empty(), move || {
+            image(thumbnail).w_full().h_full()
+        }))
+        .child(when(move || thumbnail().is_empty(), move || {
+            crate::ui::widgets::icon(crate::ui::icons::MUSIC, 24.0)
+        }))
+}
+
+/// `.music-equalizer`: four 3px bars in the song's tint, taller while it plays.
+fn music_equalizer(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
+    let playing = move || media_state.get().as_ref().is_some_and(|media| media.playback_status == "playing");
+    let peak = move || media_state.get().as_ref().map_or(0.0, |media| media.audio_peak);
+    view()
+        .w(px(18.0))
+        .h(px(14.0))
+        .flex_shrink(0.0)
+        .flex_row()
+        .items_end()
+        .justify_between()
+        .child(equalizer_bar(media_state, dark, 0.30, 0.55))
+        .child(equalizer_bar(media_state, dark, 0.85, 0.95))
+        .child(equalizer_bar(media_state, dark, 0.50, 0.75))
+        .child(equalizer_bar(media_state, dark, 0.95, 1.00))
+        .opacity(move || if playing() { 1.0_f32 } else { 0.7_f32 })
+        .child(view().w(px(0.0)).h(px(0.0)).opacity(move || {
+            let _ = peak();
+            1.0_f32
+        }))
+}
+
+/// One equalizer bar: `rest` of the 14px height when stopped, `loud` × the audio peak while playing.
+fn equalizer_bar(
+    media_state: Signal<Option<MediaState>>,
+    dark: Signal<bool>,
+    rest: f32,
+    loud: f32,
+) -> impl IntoElement {
+    view()
+        .w(px(3.0))
+        .rounded(px(2.0))
+        .h(move || {
+            let media = media_state.get();
+            let height = match media.as_ref() {
+                Some(media) if media.playback_status == "playing" => {
+                    (0.35 + media.audio_peak * 2.2).clamp(0.35, 1.0) * loud
+                }
+                _ => rest,
+            };
+            px((14.0 * height).max(2.0))
+        })
+        .bg(move || media_color(media_state, dark))
+}
+
+/// `.music-icon-button`: 28px, no fill until the pointer is on it.
+fn music_icon_button(markup: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
+    view()
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(14.0))
+        .text_color(theme::TEXT_3)
+        .hover(|s| s.bg(theme::WHITE_A10).text_color(theme::TEXT_1))
+        .on_press(press)
+        .child(crate::ui::widgets::icon(markup, 16.0))
+}
+
+/// `.music-player__controls`: previous, play and next at 28px apart with the play button larger,
+/// and the island's own shuffle, repeat and volume out at the two ends.
+fn music_transport(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
+    view()
+        .flex_row()
+        .w_full()
+        .items_center()
+        .gap(px(8.0))
+        .child(
+            view()
+                .flex_1()
+                .flex_row()
+                .items_center()
+                .gap(px(4.0))
+                .child(media_shuffle(media_state, dark))
+                .child(media_repeat(media_state, dark)),
+        )
         .child(
             view()
                 .flex_row()
+                .flex_shrink(0.0)
                 .items_center()
-                .gap(px(6.0))
-                .child(
-                    text("♪")
-                        .text_size(px(12.0))
-                        .text_color(move || media_color(media_state, dark)),
-                )
-                .child(
-                    image(move || {
-                        media_state
-                            .get()
-                            .and_then(|media| media.thumbnail)
-                            .unwrap_or_default()
-                    })
-                    .w(px(30.0))
-                    .h(px(30.0))
-                    .rounded(px(4.0)),
-                )
-                .child(media_control("⏮", media_state, dark, media::previous))
-                .child(media_play_control(media_state, dark))
-                .child(media_control("⏭", media_state, dark, media::next))
-                .child(media_shuffle(media_state, dark))
-                .child(media_repeat(media_state, dark))
+                .gap(px(28.0))
+                .child(music_control_button(media_state, dark, 40.0, crate::ui::icons::SKIP_BACK, 22.0, media::previous, true))
+                .child(music_play_button(media_state, dark))
+                .child(music_control_button(media_state, dark, 40.0, crate::ui::icons::SKIP_FORWARD, 22.0, media::next, false)),
+        )
+        .child(
+            view()
+                .flex_1()
+                .flex_row()
+                .items_center()
+                .justify_end()
+                .gap(px(4.0))
+                .child(media_volume_control(crate::ui::icons::MINUS, -0.1, media_state, dark))
                 .child(
                     text(move || {
-                        let state = media_state.get();
-                        let title = state
-                            .as_ref()
-                            .and_then(|media| media.title.clone())
-                            .unwrap_or_else(|| t!("island.media_unknown"));
-                        let artist = state
-                            .as_ref()
-                            .and_then(|media| media.artist.clone())
-                            .unwrap_or_default();
-                        if artist.is_empty() {
-                            title
-                        } else {
-                            format!("{title} — {artist}")
-                        }
-                    })
-                    .flex_1()
-                    .truncate()
-                    .text_size(px(11.5))
-                    .text_color(move || palette(dark.get()).fg),
-                )
-                .child(
-                    text(move || {
-                        let peak = media_state
-                            .get()
-                            .as_ref()
-                            .map(|media| media.audio_peak)
-                            .unwrap_or(0.0);
-                        if peak > 0.12 { "▇" } else if peak > 0.04 { "▅" } else if peak > 0.01 { "▃" } else { "▁" }
-                    })
-                    .text_size(px(12.0))
-                    .text_color(move || media_color(media_state, dark)),
-                )
-                .child(media_volume_control("−", -0.1, media_state, dark))
-                .child(
-                    text(move || {
-                        let volume = media_state
-                            .get()
-                            .as_ref()
-                            .map(|media| media.volume)
-                            .unwrap_or(0.0);
+                        let volume = media_state.get().as_ref().map_or(0.0, |media| media.volume);
                         format!("{:.0}%", volume * 100.0)
                     })
-                    .text_size(px(10.0))
-                    .text_color(move || palette(dark.get()).muted),
+                    .text_size(px(11.0))
+                    .text_color(theme::TEXT_3),
                 )
-                .child(media_volume_control("+", 0.1, media_state, dark)),
+                .child(media_volume_control(crate::ui::icons::PLUS, 0.1, media_state, dark)),
         )
-        .child(when(
-            move || media_state.get().as_ref().is_some_and(|media| media.duration_ms > 0),
-            move || media_progress(media_state, dark),
-        ))
 }
 
-const PROGRESS_WIDTH: f32 = 240.0;
+/// `.music-control-button`: a plain glyph in a disc that fills on hover, dimmed when the player
+/// cannot go that way.
+fn music_control_button(
+    media_state: Signal<Option<MediaState>>,
+    _dark: Signal<bool>,
+    size: f32,
+    markup: &'static str,
+    icon: f32,
+    command: fn() -> Result<MediaState, String>,
+    previous: bool,
+) -> impl IntoElement {
+    let dim = move || {
+        media_state.get().is_some_and(|media| {
+            media.available && if previous { !media.can_previous } else { !media.can_next }
+        })
+    };
+    let blocked = dim;
+    view()
+        .w(px(size))
+        .h(px(size))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(size / 2.0))
+        .text_color(theme::TEXT_1)
+        .opacity(move || if dim() { 0.3_f32 } else { 1.0_f32 })
+        .hover(|s| s.bg(theme::WHITE_A08))
+        .on_press(move || {
+            if blocked() {
+                return;
+            }
+            spawn(async move {
+                if let Ok(next) = command() {
+                    media_state.set(Some(next));
+                }
+            });
+        })
+        .child(crate::ui::widgets::icon(markup, icon))
+}
+
+/// `.music-control-button--primary`: the 48px play/pause.
+fn music_play_button(media_state: Signal<Option<MediaState>>, _dark: Signal<bool>) -> impl IntoElement {
+    let playing = move || media_state.get().as_ref().is_some_and(|media| media.playback_status == "playing");
+    view()
+        .w(px(48.0))
+        .h(px(48.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(24.0))
+        .text_color(theme::TEXT_1)
+        .hover(|s| s.bg(theme::WHITE_A08))
+        .on_press(move || {
+            spawn(async move {
+                if let Ok(next) = media::play_pause() {
+                    media_state.set(Some(next));
+                }
+            });
+        })
+        .child(
+            crate::ui::widgets::icon(
+                if playing() { crate::ui::icons::PAUSE } else { crate::ui::icons::PLAY },
+                26.0,
+            ),
+        )
+}
+
+/// `.music-idle`: a still record beside two lines and one quiet button, centred as one group.
+fn media_idle(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
+    view()
+        .flex_row()
+        .w_full()
+        .items_center()
+        .justify_center()
+        .gap(px(24.0))
+        .px(px(12.0))
+        .child(
+            view()
+                .flex_shrink(0.0)
+                .w(px(92.0))
+                .h(px(92.0))
+                .rounded(px(46.0))
+                .bg(theme::WHITE_A06)
+                .border(px(1.0))
+                .border_color(theme::WHITE_A08)
+                .items_center()
+                .justify_center()
+                .child(
+                    view()
+                        .w(px(30.0))
+                        .h(px(30.0))
+                        .rounded(px(15.0))
+                        .bg(theme::ARTWORK_BG)
+                        .items_center()
+                        .justify_center()
+                        .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(theme::WHITE_A16)),
+                ),
+        )
+        .child(
+            view()
+                .min_w(px(0.0))
+                .max_w(px(280.0))
+                .flex_col()
+                .items_start()
+                .gap(px(6.0))
+                .child(
+                    text(move || t!("island.media_idle"))
+                        .text_size(px(15.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_height(LineHeight::Multiple(1.3))
+                        .text_color(theme::TEXT_1),
+                )
+                .child(
+                    text(move || t!("island.media_idle_hint"))
+                        .text_size(px(12.0))
+                        .line_height(LineHeight::Multiple(1.5))
+                        .text_color(theme::TEXT_3),
+                )
+                .child(
+                    view()
+                        .mt(px(6.0))
+                        .h(px(28.0))
+                        .px(px(12.0))
+                        .rounded(px(14.0))
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.0))
+                        .bg(theme::WHITE_A06)
+                        .text_color(theme::TEXT_2)
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .hover(|s| s.bg(theme::WHITE_A10).text_color(theme::TEXT_1))
+                        .on_press(move || {
+                            spawn(async move {
+                                if let Ok(next) = media::play_pause() {
+                                    media_state.set(Some(next));
+                                }
+                            });
+                        })
+                        .child(crate::ui::widgets::icon(crate::ui::icons::PLAY, 13.0))
+                        .child(text(move || t!("island.media_resume"))),
+                ),
+        )
+        .child(view().flex_shrink(0.0).w(px(0.0)).h(px(1.0)).bg(move || palette(dark.get()).bg))
+}
 
 #[derive(Clone, Copy, PartialEq)]
 struct DragSeek {
@@ -1339,65 +1865,78 @@ fn seek_progress(media_state: Signal<Option<MediaState>>, x: f32) {
     });
 }
 
+fn media_time(ms: i64) -> String {
+    let total = (ms.max(0) / 1000) as u32;
+    format!("{}:{:02}", total / 60, total % 60)
+}
+
+fn media_color(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> Color {
+    media_state
+        .get_untracked()
+        .and_then(|media| media.tint)
+        .and_then(|tint| u32::from_str_radix(tint.trim_start_matches('#'), 16).ok())
+        .map(|value| rgb(value).into())
+        .unwrap_or_else(|| palette(dark.get_untracked()).accent)
+}
+
 fn media_progress(
     media_state: Signal<Option<MediaState>>,
-    dark: Signal<bool>,
+    _dark: Signal<bool>,
 ) -> impl IntoElement {
     let drag = signal(None::<DragSeek>);
     let now = signal(unix_millis());
     set_interval(Duration::from_millis(500), move || now.set(unix_millis()));
+    let seekable = move || media_state.get().is_some_and(|media| media.can_seek && media.duration_ms > 0);
+    let fraction = move || {
+        media_state
+            .get()
+            .as_ref()
+            .map_or(0.0, |media| media_fraction(media, drag.get(), now.get()))
+    };
     view()
-        .flex_row()
-        .items_center()
-        .gap(px(6.0))
+        .w_full()
+        .flex_shrink(0.0)
+        .flex_col()
+        .gap(px(7.0))
+        .text_size(px(11.0))
+        .text_color(theme::TEXT_3)
         .child(
+            // A taller strip than the 4px bar, so the pointer has something to aim at.
             view()
-                .relative()
-                .w(px(PROGRESS_WIDTH))
-                .h(px(14.0))
+                .w_full()
+                .h(px(16.0))
                 .items_center()
                 .child(
                     view()
                         .relative()
-                        .w(px(PROGRESS_WIDTH))
+                        .w_full()
                         .h(px(4.0))
                         .rounded(px(2.0))
-                        .bg(move || palette(dark.get()).border)
+                        .bg(theme::WHITE_A12)
                         .child(
                             view()
+                                .absolute()
+                                .top(px(0.0))
+                                .left(px(0.0))
                                 .h(px(4.0))
                                 .rounded(px(2.0))
-                                .bg(move || media_color(media_state, dark))
-                                .w(move || {
-                                    let fraction = media_state
-                                        .get()
-                                        .as_ref()
-                                        .map_or(0.0, |media| media_fraction(media, drag.get(), now.get()));
-                                    px(fraction * PROGRESS_WIDTH)
-                                }),
+                                .bg(theme::TEXT_2)
+                                .w(move || px(fraction() * PROGRESS_WIDTH)),
                         )
                         .child(
                             view()
                                 .absolute()
-                                .top(px(-1.0))
-                                .left(move || {
-                                    let fraction = media_state
-                                        .get()
-                                        .as_ref()
-                                        .map_or(0.0, |media| media_fraction(media, drag.get(), now.get()));
-                                    px(fraction * PROGRESS_WIDTH - 3.0)
-                                })
-                                .w(px(6.0))
-                                .h(px(6.0))
-                                .rounded(px(3.0))
-                                .bg(move || media_color(media_state, dark)),
+                                .top(px(-3.0))
+                                .left(move || px(fraction() * PROGRESS_WIDTH - 5.0))
+                                .w(px(10.0))
+                                .h(px(10.0))
+                                .rounded(px(5.0))
+                                .bg(theme::TEXT_1)
+                                .opacity(move || if drag.get().is_some() { 1.0_f32 } else { 0.0_f32 }),
                         ),
                 )
                 .on_press_down(move |event: &nsh_core::PressEvent| {
-                    if !media_state
-                        .get_untracked()
-                        .is_some_and(|media| media.can_seek && media.duration_ms > 0)
-                    {
+                    if !seekable() {
                         return;
                     }
                     let x = event.position.x.0.clamp(0.0, PROGRESS_WIDTH);
@@ -1438,112 +1977,47 @@ fn media_progress(
                 }),
         )
         .child(
-            text(move || {
-                let state = media_state.get();
-                let position = state
-                    .as_ref()
-                    .map_or(0, |media| media_position(media, drag.get(), now.get()));
-                let duration = state.as_ref().map_or(0, |media| media.duration_ms);
-                format!("{} / {}", media_time(position), media_time(duration))
-            })
-            .text_size(px(9.5))
-            .text_color(move || palette(dark.get()).faint),
+            // Elapsed on the left, what is left on the right, tabular in Tauri too.
+            view()
+                .w_full()
+                .flex_row()
+                .justify_between()
+                .child(text(move || {
+                    media_state
+                        .get()
+                        .as_ref()
+                        .map(|media| media_time(media_position(media, drag.get(), now.get())))
+                        .unwrap_or_else(|| media_time(0))
+                }))
+                .child(text(move || {
+                    media_state
+                        .get()
+                        .as_ref()
+                        .map(|media| {
+                            let left = (media.duration_ms - media_position(media, drag.get(), now.get())).max(0);
+                            format!("-{}", media_time(left))
+                        })
+                        .unwrap_or_else(|| "-0:00".to_string())
+                })),
         )
 }
 
-fn media_idle(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
+fn media_shuffle(media_state: Signal<Option<MediaState>>, _dark: Signal<bool>) -> impl IntoElement {
+    let active = move || {
+        media_state
+            .get()
+            .as_ref()
+            .is_some_and(|media| media.shuffle_active == Some(true))
+    };
     view()
-        .flex_row()
-        .w_full()
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex_shrink(0.0)
         .items_center()
-        .gap(px(8.0))
-        .px(px(14.0))
-        .pb(px(5.0))
-        .child(
-            view()
-                .w(px(28.0))
-                .h(px(28.0))
-                .rounded(px(14.0))
-                .items_center()
-                .justify_center()
-                .bg(move || palette(dark.get()).row)
-                .border(px(1.0))
-                .border_color(move || palette(dark.get()).border)
-                .child(
-                    view()
-                        .w(px(10.0))
-                        .h(px(10.0))
-                        .rounded(px(5.0))
-                        .items_center()
-                        .justify_center()
-                        .bg(move || palette(dark.get()).input)
-                        .child(view().w(px(2.0)).h(px(2.0)).rounded(px(1.0)).bg(move || palette(dark.get()).faint)),
-                ),
-        )
-        .child(
-            view()
-                .flex_col()
-                .child(
-                    text(move || t!("island.media_idle"))
-                        .text_size(px(12.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || palette(dark.get()).fg),
-                )
-                .child(
-                    text(move || t!("island.media_idle_hint"))
-                        .truncate()
-                        .text_size(px(9.5))
-                        .text_color(move || palette(dark.get()).faint),
-                ),
-        )
-        .child(view().flex_1())
-        .child(
-            text(move || format!("▶ {}", t!("island.media_resume")))
-                .px(px(8.0))
-                .py(px(3.0))
-                .rounded(px(6.0))
-                .bg(move || palette(dark.get()).input)
-                .text_size(px(10.0))
-                .text_color(move || palette(dark.get()).muted)
-                .on_press(move || {
-                    spawn(async move {
-                        if let Ok(next) = media::play_pause() {
-                            media_state.set(Some(next));
-                        }
-                    });
-                }),
-        )
-}
-
-fn media_time(ms: i64) -> String {
-    let total = (ms.max(0) / 1000) as u32;
-    format!("{}:{:02}", total / 60, total % 60)
-}
-
-fn media_color(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> Color {
-    media_state
-        .get_untracked()
-        .and_then(|media| media.tint)
-        .and_then(|tint| u32::from_str_radix(tint.trim_start_matches('#'), 16).ok())
-        .map(|value| rgb(value).into())
-        .unwrap_or_else(|| palette(dark.get_untracked()).accent)
-}
-
-fn media_shuffle(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
-    text("🔀")
-        .text_size(px(12.0))
-        .text_color(move || {
-            if media_state
-                .get()
-                .as_ref()
-                .is_some_and(|media| media.shuffle_active == Some(true))
-            {
-                media_color(media_state, dark)
-            } else {
-                palette(dark.get()).faint
-            }
-        })
-        .px(px(3.0))
+        .justify_center()
+        .rounded(px(14.0))
+        .text_color(move || if active() { theme::TEXT_1 } else { theme::TEXT_3 })
+        .hover(|s| s.bg(theme::WHITE_A08).text_color(theme::TEXT_1))
         .on_press(move || {
             spawn(async move {
                 if let Ok(next) = media::toggle_shuffle() {
@@ -1551,99 +2025,50 @@ fn media_shuffle(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) ->
                 }
             });
         })
+        .child(crate::ui::widgets::icon(crate::ui::icons::SHUFFLE, 14.0))
 }
 
-fn media_repeat(media_state: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
-    text(move || {
-        match media_state
-            .get()
-            .as_ref()
-            .map(|media| media.repeat_mode)
-            .unwrap_or("unknown")
-        {
-            "track" => "🔂",
-            "list" => "🔁",
-            _ => "🔁",
-        }
-    })
-    .text_size(px(12.0))
-    .text_color(move || {
-        if media_state
+fn media_repeat(media_state: Signal<Option<MediaState>>, _dark: Signal<bool>) -> impl IntoElement {
+    let active = move || {
+        media_state
             .get()
             .as_ref()
             .is_some_and(|media| media.repeat_mode != "none" && media.repeat_mode != "unknown")
-        {
-            media_color(media_state, dark)
-        } else {
-            palette(dark.get()).faint
-        }
-    })
-    .px(px(3.0))
-    .on_press(move || {
-        spawn(async move {
-            if let Ok(next) = media::cycle_repeat() {
-                media_state.set(Some(next));
-            }
-        });
-    })
-}
-
-fn media_control(
-    label: &'static str,
-    media_state: Signal<Option<MediaState>>,
-    dark: Signal<bool>,
-    command: fn() -> Result<MediaState, String>,
-) -> impl IntoElement {
-    text(label)
-        .text_size(px(14.0))
-        .text_color(move || palette(dark.get()).muted)
-        .px(px(4.0))
+    };
+    view()
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(14.0))
+        .text_color(move || if active() { theme::TEXT_1 } else { theme::TEXT_3 })
+        .hover(|s| s.bg(theme::WHITE_A08).text_color(theme::TEXT_1))
         .on_press(move || {
             spawn(async move {
-                if let Ok(next) = command() {
+                if let Ok(next) = media::cycle_repeat() {
                     media_state.set(Some(next));
                 }
             });
         })
-}
-
-fn media_play_control(
-    media_state: Signal<Option<MediaState>>,
-    dark: Signal<bool>,
-) -> impl IntoElement {
-    text(move || {
-        if media_state
-            .get()
-            .as_ref()
-            .is_some_and(|media| media.playback_status == "playing")
-        {
-            "⏸"
-        } else {
-            "▶"
-        }
-    })
-    .text_size(px(14.0))
-    .text_color(move || palette(dark.get()).muted)
-    .px(px(4.0))
-    .on_press(move || {
-        spawn(async move {
-            if let Ok(next) = media::play_pause() {
-                media_state.set(Some(next));
-            }
-        });
-    })
+        .child(crate::ui::widgets::icon(crate::ui::icons::REPEAT, 14.0))
 }
 
 fn media_volume_control(
-    label: &'static str,
+    markup: &'static str,
     delta: f32,
     media_state: Signal<Option<MediaState>>,
-    dark: Signal<bool>,
+    _dark: Signal<bool>,
 ) -> impl IntoElement {
-    text(label)
-        .text_size(px(13.0))
-        .text_color(move || palette(dark.get()).muted)
-        .px(px(4.0))
+    view()
+        .w(px(22.0))
+        .h(px(22.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(11.0))
+        .text_color(theme::TEXT_3)
+        .hover(|s| s.bg(theme::WHITE_A08).text_color(theme::TEXT_1))
         .on_press(move || {
             let level = media_state
                 .get_untracked()
@@ -1656,6 +2081,7 @@ fn media_volume_control(
                 }
             });
         })
+        .child(crate::ui::widgets::icon(markup, 13.0))
 }
 
 fn search_and_list(

@@ -35,3 +35,28 @@ pub fn install() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| nsh_base::set_scrollbar_theme(Some(island())));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tauri's lists (`ClipboardHistoryPanel.css`, `FileShelfPanel.css`) ask for
+    /// `scrollbar-width: thin` with `::-webkit-scrollbar { width: 7px }`, a transparent track and a
+    /// `rgba(248, 246, 240, 0.28)` pill thumb.
+    #[test]
+    fn island_theme_matches_the_tauri_scrollbars() {
+        let theme = island();
+        assert_eq!(theme.mode, ScrollbarMode::Always);
+        assert_eq!(theme.min_thumb_length, px(48.0));
+
+        let vertical = theme.vertical.expect("a vertical bar");
+        assert_eq!(vertical.class.as_deref(), Some("absolute inset-y-0 right-0 w-[7px] p-0"));
+        assert_eq!(
+            vertical.thumb_class.as_deref(),
+            Some("rounded-full bg-[rgba(248,246,240,0.28)]")
+        );
+
+        let horizontal = theme.horizontal.expect("a horizontal bar");
+        assert!(horizontal.class.as_deref().is_some_and(|class| class.contains("h-[7px]")));
+    }
+}

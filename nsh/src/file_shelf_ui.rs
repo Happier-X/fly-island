@@ -315,10 +315,17 @@ pub fn panel(state: ShelfState) -> impl IntoElement {
                 .w_full()
                 .child(
                     view()
-                        .flex_row()
-                        .flex_wrap()
+                        .grid()
                         .w_full()
-                        .gap(px(theme::SPACE_XS))
+                        .grid_template_columns(move || {
+                            if tiles() {
+                                "repeat(4, minmax(0, 1fr))"
+                            } else {
+                                "repeat(2, minmax(0, 1fr))"
+                            }
+                        })
+                        .gap_x(px(theme::SPACE_XS))
+                        .gap_y(move || px(if tiles() { theme::SPACE_XS } else { 6.0 }))
                         .child(each(state.visible, |item| item.id.clone(), move |item, _| {
                             item_card(state, item.get(), tiles())
                         }))
@@ -548,9 +555,8 @@ fn empty(state: ShelfState) -> impl IntoElement {
 /// `.shelf-slot`: an open place on the shelf — no frame, just a quiet plus.
 fn slot() -> impl IntoElement {
     view()
-        .w(px(145.0))
+        .w_full()
         .h(px(118.0))
-        .flex_shrink(0.0)
         .items_center()
         .justify_center()
         .gap(px(theme::SPACE_SM))
@@ -704,10 +710,9 @@ fn item_card(state: ShelfState, item: file_shelf::Item, tile: bool) -> impl Into
             .into_element()
     };
     let card = view()
-        .w(if tile { px(145.0) } else { px(295.0) })
+        .w_full()
+        .min_w(px(0.0))
         .h(if tile { px(118.0) } else { px(44.0) })
-        .mb(if tile { px(0.0) } else { px(2.0) })
-        .flex_shrink(0.0)
         .group()
         .rounded(px(theme::CORNER_XS))
         .bg(move || {

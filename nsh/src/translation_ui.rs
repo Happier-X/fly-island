@@ -9,6 +9,7 @@ use std::{
 };
 
 use nsh_core::{
+    LineHeight,
     desktop::{WindowAttributes, WindowFrameStyle, WindowKind, WindowLevel, WindowPosition},
     element::{input, scroll},
     prelude::*,
@@ -479,6 +480,7 @@ pub fn island_panel(
         .border(px(1.0))
         .border_color(theme::WHITE_A09)
         .bg(theme::PAGE_SURFACE)
+        .shadow(theme::panel_shadow())
         .child(toolbar(settings))
         .child(source_field(state, settings))
         .child(result_field(state))
@@ -603,6 +605,7 @@ fn source_field(state: TranslationState, settings: TranslationSettings) -> impl 
                 .pb(px(8.0))
                 .pl(px(10.0))
                 .text_size(px(13.0))
+                .line_height(LineHeight::Multiple(1.5))
                 .on_change(move |text: &str| {
                     state.input.set(text.to_string());
                     state.error.set(String::new());
@@ -663,6 +666,7 @@ fn result_field(state: TranslationState) -> impl IntoElement {
                     text(move || state.output.get())
                         .selectable(true)
                         .text_size(px(13.0))
+                        .line_height(LineHeight::Multiple(1.55))
                         .text_color(theme::TEXT_1)
                 }))
                 .child(when(
@@ -693,7 +697,7 @@ fn panel_footer(
     let copy_icon = move || {
         let blank = state.output.clone();
         round_button(
-            crate::ui::icons::COPY,
+            if state.copied.get() { crate::ui::icons::CHECK } else { crate::ui::icons::COPY },
             14.0,
             Rc::new(move || blank.get().is_empty()),
             Rc::new(move || copy(state)),
@@ -727,6 +731,7 @@ fn panel_footer(
                     theme::DANGER_TEXT
                 }
             })
+            .hover(|s| s.underline())
             .on_press(move || {
                 if state.error.get_untracked().is_empty() && !settings.key_present.get_untracked() {
                     settings_open.set(true);
