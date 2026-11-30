@@ -76,9 +76,22 @@ Tauri 的展开岛是「页头 + 单一页 panel」：`IslandPages.tsx` 里每�
 **有意的差异**：
 
 - **页集合**：Tauri 的内置页是 `todo / music / clipboard / shelf / qq / battery / translation`，默认页是 `todo`。NSH 没有待办数据，不造待办功能，所以没有 `todo` 页，默认页是剪贴板。Tauri 的 `qq` 页在 NSH 叫 `Messages`（微信 + QQ 同页）。
-- **页点**：Tauri 的页点可拖动重排、可配置显示；NSH 现在固定六个，顺序即枚举顺序。`Messages` 在 Tauri 没有页点（从收起栏进），NSH 用强调色给它加了一个，否则这页无法从页头到达。
+- **页点**：Tauri 的页点可拖动重排、可配置显示；NSH 现在固定六个，顺序即枚举顺序。`Messages` 在 Tauri 没有页点（从收起栏进），NSH 用强调色给它加了一个，否则这页无法从页头到达。这是**唯一保留的页点差异**，尺寸/间距/颜色必须继续逐项对齐 `.dot-button`，不因为多了两个页点而变形：
+
+  | 项 | Tauri（`IslandHeader.css`） | NSH（`ui/widgets.rs::page_dot`） |
+  |---|---|---|
+  | 命中区 | `24×34` | `24×34`（`DOT_WIDTH × HEADER_HEIGHT`） |
+  | 胶囊 | `18×12`，`top 11 / left 3` | `18×12`，`DOT_CAPSULE_*`，在 24×34 里居中即 `top 11 / left 3` |
+  | 间距 | `.editor-dots` `gap: 4px` + 左内边距 `4px` | 行 `gap: SPACE_XS(4)` + `ml(SPACE_XL)(12)`（= Tauri 的 8 网格间距 + 4 内边距） |
+  | 常态光晕 | `0 0 12px var(--dot-glow)` | `dot_glow()`，12px、同 alpha(118/255≈0.46) |
+  | 选中 | `scale(1.1)` + `0 0 0 2px white-a18, 0 0 14px glow` | `scale(1.1)` + `dot_glow_active()`，2px `WHITE_A18` 环 + 14px 光晕 |
+  | 悬停 | `translateY(-3px) scale(1.4)` + `brightness(1.12)` | `translateY(-3) scale(1.4)`；**没有** `brightness`，样式 API 里没有 filter |
+  | 邻位跟随 | 相邻页点 `translateY(-1px) scale(1.12)` | 不支持——需要 `:has(+ :hover)` 这类兄弟选择器，NSH 没有 |
+
+  颜色六项也逐条对照过：剪贴板 `#f4a7c4`、暂存 `#d8d6cf`、翻译 `#ff9a76`、音乐 `#b69cff`、电量 `#9ae2bd`、强调色（待办/消息）`ACCENT`。
 - **高度固定**：Tauri 按页变高（`expandedHeight.ts` / `useSettingsPageHeight`），NSH 恒为 620×420。改高度属于窗口几何，不在本轮范围，这是目前有意的差异。
-- **AI 运行状态**：它不是 Tauri 的页，本轮先移出展开卡、代码保留但不再渲染（`ai_panel` 等标记为 parked），收起栏仍显示摘要。放哪儿待定：可选「并进消息页」「独立 AI 页（页头计数徽章点开）」「只在有新事件时提示」。**在定下来之前展开卡里没有它。**
+- **AI 运行状态**：**已定：不单独成页、不并进消息页，只在有新事件时冒一条提示，其余时间展开卡里没有它。**
+  依据：Tauri 的 `src/windows/island/`（含 `IslandPages.tsx`）和 `src/features/cindy-notifications/` 里**都没有** AI / agent 运行状态这个面板或页，它是 NSH 移植时自己加的。目标是向 Tauri 看齐，所以移除它既符合对齐、损失也最小。实现复用现有通知能力（收起栏的摘要 + 通知提示），不为它新造一套；`ai_panel` / `ai_summary_row` 保持 parked（`#[allow(dead_code)]`），下一轮再决定删还是并进通知流。收起栏的状态点继续显示摘要。
 
 ## 本轮已落地
 
@@ -129,12 +142,48 @@ powershell -NoProfile -ExecutionPolicy Bypass -File nsh/scripts/capture-window.p
 
 原因不是「没有滚动容器」——早先记过一句 `nsh-core 0.7.2 只有 overflow_hidden()` 是错的，`nsh_core::element::host::scroll()` 一直存在并且在 prelude 里。真正的原因是**弹性子项的默认最小高度**：卡片是 `flex_col`，页面区写了 `flex_1()` 但没写 `min_h(0)`，于是按内容高度撑开，把卡片顶穿，搜索框被推到卡片外面。
 
-已修，并且记下两个以后写 `scroll()` 必踩的坑：
+已修。这一类问题在滚动容器里会反复出现，统一记成**一条通用规则**，后面每页都按它检查：
 
-1. **弹性子项的 `min_h(px(0.0))` 不能省。** 卡片是 `flex_col`，页面区只写 `flex_1()` 时，`min-height: auto` 让它按内容高度撑开，卡片被顶穿、搜索框被推到窗口外。`flex_1()` 只决定"分到多少空间"，`min_h(0)` 才决定"允许缩到多小"。
-2. **`scroll()` 里面再套一个 `scroll().flex_1()` 会拿到 0 高度。** 内层滚动区的 `flex_1()` 在外层滚动区里没有确定的可用高度可分配，于是高度算成 0，列表永远不出现。要么只留一层滚动，要么给内层一个显式高度。
+> **弹性 / 滚动容器里的子项，主轴和交叉轴都要显式让出收缩余量：主轴 `min_h(0)`（横向是 `min_w(0)`），交叉轴 `w_full` / `h_full` 或显式宽度。** 只写 `flex_1()` 或什么都不写，尺寸就由内容决定：高度方向按内容撑开把卡片顶穿，宽度方向按最长一行撑开溢出卡片。
 
-现在的结构：页面区是**固定高度、自己不滚**的容器（`view().flex_1().min_h(0).overflow_hidden()`），每个页各自套一层滚动（`fn page_scroll`），和 Tauri 里"页面自己管溢出"一致。窗口尺寸全程未变（620×420）。
+三条具体表现（同一条规则，不同轴）：
+
+1. **高度：`flex_1()` 不带 `min_h(px(0.0))`。** 卡片是 `flex_col`，页面区的默认 `min-height: auto` 让它按内容高度撑开，搜索框被推到窗口外。`flex_1()` 只决定"分到多少比例"，`min_h(0)` 才决定"允许缩到多小"。
+2. **宽度：滚动区里不给 `w_full + min_w(0)`。** 滚动区的交叉轴尺寸跟着内容走，剪贴板那条超长预览行会把整张卡片撑出去。行本身要 `w_full + min_w(0) + overflow_hidden`，承载多块面板的页还要给外层一个显式宽度（音乐页、消息页用 `w(px(EXPANDED_WIDTH))`）。
+3. **`scroll()` 里再套 `scroll().flex_1()` 会拿到 0 高度。** 内层在外层滚动区里没有可分配的高度，高度算成 0，列表永远不出现。要么只留一层滚动，要么给内层显式高度。
+
+当前结构：页面区是**固定高度、自己不滚**的容器（`view().flex_1().min_h(0).overflow_hidden()`），每个页各自套一层滚动（`fn page_scroll`），和 Tauri 里"页面自己管溢出"一致。窗口尺寸全程未变（620×420）。
+
+## 热键与展开态一致性
+
+现象：「窗口已经是 775×525，内容还停在收起胶囊」，用户视角就是"点开了但没打开"。
+
+**排查结论：热键没有被两边同时持有，代码里没有要拆的双触发。** 展开模式下 App 的快捷键安装是空实现（`#[cfg(feature = "embedded")] pub fn install_shortcut(_expanded: Signal<bool>) {}`），Ctrl+Shift+I 只有一个所有者——宿主消息窗口的 `RegisterHotKey(HOTKEY_TOGGLE, MOD_CONTROL|MOD_SHIFT, 'I')`；App 侧的状态由 `embedded::start` 每 60ms 轮询 `wanted_expanded()` 单向同步，不存在第二条写入路径。
+
+按最小动作复测（都在同一构建上跑）：
+
+| 场景 | 次数 | 结果 |
+|---|---|---|
+| 连续 Ctrl+Shift+I 开关（每次等 1.2s 读客户区尺寸 + App 同步日志） | 10 | 10/10 尺寸与内容一致 |
+| 重启进程后 0.9s 内立刻按热键（启动竞态） | 5 | 5/5 展开为 775×525 且内容已展开 |
+| 展开后抢走焦点（另开记事本）再抓图 | 1 | 仍保持展开，未自动收起 |
+| 抓图脚本自身判定（尺寸 + 渲染内容） | 10 | 10/10 PASS |
+
+记录（逻辑尺寸 = 物理 / 缩放；125%）：
+
+```text
+1 collapsed PASS client=400x50     6 expanded  PASS client=775x525
+2 expanded  PASS client=775x525    7 collapsed PASS client=400x50
+3 collapsed PASS client=400x50     8 expanded  PASS client=775x525
+4 expanded  PASS client=775x525    9 collapsed PASS client=400x50
+5 collapsed PASS client=400x50    10 expanded  PASS client=775x525
+```
+
+验收图：`docs/assets/nsh-ui-parity/round2/toggle-expanded-content.png`（第 10 次展开后抓的，页头六个页点、剪贴板页内容都在）。
+
+**那之前的"没打开"是怎么来的：抓图脚本的判定口径。** 旧脚本只用客户区宽度判断展开成功，宽度一到位就保存——如果那一刻表面还没重绘完，存下来的就是"窗口大了、内容还是胶囊"的图，看起来像状态不同步。同时我手工跑的 `toggle.ps1` 和脚本内部的重按可能在一秒内都发一次热键，把中间态抓进了图里。
+
+修的是**判定**，不是状态机：`capture-window.ps1` 现在两项一起验——客户区宽度对上，**且页点真的画出来了**（`Test-ExpandedContent` 扫页头色带里有没有高饱和像素，页点只存在于展开卡）。任一项不符才重按热键，最多 3 次，仍不符就打印 `MISMATCH` 而不是保存一张假图。热键、状态同步、窗口几何都没有改动。
 
 ## 旧截图审计（2026-11-30）
 
