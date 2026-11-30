@@ -53,7 +53,7 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 6 | 消息（QQ / 微信 / 邮件） | `IslandMessages*`、`QQNotifications.css` | `qq_ui.rs::panel`、`lib.rs::messages_page` | 视觉对齐完成（见下方逐项表）；邮件阅读整页未移植 |
 | 7 | 电量 | `PeripheralBatteryPanel.css` | `lib.rs::battery_panel` | 视觉对齐完成（见下方逐项表） |
 | 8 | 媒体 | `MusicPlayerPanel.css` | `lib.rs::music_page` | 视觉对齐完成（见下方逐项表）；对照表未移植 |
-| 9 | 歌词 | `LyricsView.css`、`CollapsedLyric.css` | `lyrics_ui.rs` | 视觉对齐完成（见下方逐项表）；入场动画与遮罩未做 |
+| 9 | 歌词 | `LyricsView.css`、`CollapsedLyric.css` | `lyrics_ui.rs` | 视觉对齐完成（见下方逐项表）；当前行入场动画已做，上下遮罩未做 |
 | 10 | 翻译 | `src/features/translation/TranslationPanel.css` | `translation_ui.rs` | 视觉对齐完成（见下方逐项表） |
 | 11 | 快捷启动 | `LauncherView.css` | `launcher_ui.rs` | 视觉对齐完成（见下方逐项表） |
 | 12 | 文件暂存 | `IslandShelf*` | `file_shelf_ui.rs` | 视觉对齐完成（见下方逐项表）；多选条、固定徽标、动量动画未做 |
@@ -123,7 +123,7 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 悬停抬起 | 悬停时图片 `translate 0 -2px` + 投影（行 `-1px`） | 卡片 `.group()` + 图片 `group_hover(translate_y(-2/-1))` + `transition_transform` 160ms | 已对齐（投影本身为固定层，不再随悬停加深） |
 | 固定徽标 | 图片右下 15×15 白圆 + 深色描边（行 13×13） | 无 | **未做**：置顶只在操作行用 ★ 表示 |
 | 缺失 / 不可达 | 图片 `opacity .5 + grayscale`，名称删除线，`--text-3` | 图片 `.opacity(.5).grayscale(1.0)`、名称 `line_through()` + `TEXT_3`，尺寸行 `WARNING_SOFT` | 已对齐 |
-| 进场 / 离场动画 | `shelf-item-arrive` 520ms、`leave` 180ms | 无 | **做不了**：Rust 侧只有 `Spin/Ping/Pulse/Bounce` 四个内置关键帧（`element/style.rs::KEYFRAMES`），`transition_*` 只对已挂载元素的属性变化生效，而切页/加项是子树挂载 |
+| 进场 / 离场动画 | `shelf-item-arrive` 520ms、`leave` 180ms | 进场 `ui::motion::enter`（520ms、上移 6px、按序号 30ms 错开）；离场未接 | 进场已对齐；离场见「动效」节的机制说明 |
 | 操作按钮 | 磁贴 22×22 居中排在尺寸行位置（悬停替换），行 26×26 靠右；五个图标；删除悬停变红 | 磁贴与行都有 22×22 操作行（磁贴叠在尺寸行位置，悬停替换）；图标 `PIN / EXTERNAL_LINK / FOLDER_OPEN / COPY / X`，置顶时 `PIN` 用 `ACCENT`，删除悬停转 `DANGER_TEXT` | 已对齐 |
 | 多选条 | `.shelf-selection-bar` 28 高、`white-a08` 底 | 无（多选状态存在但无条） | **未做**：属于新增界面而非样式对齐，单独一轮做 |
 | 拖放高亮 | 面板描边变 `rgba(248,246,240,.5)` + 36px 内发光，列表/底栏降到 12% | 描边同色，列表 `opacity 12%`（`transition_opacity` 140ms） | 已对齐（内发光用 `soft_glow` 之外未加，见差异） |
@@ -177,7 +177,7 @@ Tauri 的规则（`ClipboardHistoryPanel.css`）：`width: 7px`、track 透明�
 | 底部按钮 | 28px 圆钮 `white-a08` → 悬停 `white-a16`；翻译按钮 28px、`--radius-pill`、`rgba(240,240,243,.92)` 底 + `#101013` 字 | `round_button()` 同；`PRIMARY_SOFT`/`ON_PRIMARY` | 已对齐 |
 | 复制反馈 | 复制后图标换对勾 | 同（`icons::CHECK`） | 已对齐 |
 | 错误 / 无 key 行 | 12px `#ff9aa9` | 12px `DANGER_TEXT` | 已对齐 |
-| 退出动画 | `translateY(6px)` + 淡出 180ms | 无 | **做不了**：同「进场/离场关键帧」——`when()` 卸载子树，`transition_*` 没有作用对象 |
+| 退出动画 | `translateY(6px)` + 淡出 180ms | 无 | **未接**：机制已验证（同一 helper 反向 + 延迟卸载），但暂存删除目前在数据层立即移除，需要先加「离场中」标记 |
 
 ### 音乐页逐项核对（2026-12-02）
 
@@ -265,7 +265,7 @@ Tauri 的规则（`ClipboardHistoryPanel.css`）：`width: 7px`、track 透明�
 | 偏移控件 | `.lyrics-offset`：药丸、11px、`rgba(30,30,34,.92)`、`inset 1px white-a08` | 同（`absolute` 右上） | 已对齐（常显而非悬停显示） |
 | 折叠歌词 | 13px / 600 / 1.2 | 13px / `MEDIUM` / 单行截断 | 字重差一档（`MEDIUM` vs `SEMIBOLD`），下一批统一 |
 
-未对齐项：当前行 280ms 上浮淡入（`lyrics-line-in`）与上下遮罩（`mask-image`）未做——前者需要自定义关键帧（`element/style.rs::KEYFRAMES` 只有 Spin/Ping/Pulse/Bounce），要按「保留节点 + 延迟卸载」重做，成本高于收益；后者无 `mask-image` 接口。
+当前行 280ms 上浮淡入（`lyrics-line-in`）已做：歌词行以行号为 key，换行即换节点，新节点以 `opacity .4 + translate_y(8)` 挂载、下一帧改成 `1 / 0`。未对齐项只剩上下遮罩（`mask-image` 无对应接口）。
 
 ### 快捷启动逐项核对（2026-12-03）
 
@@ -321,7 +321,7 @@ Tauri 的规则（`ClipboardHistoryPanel.css`）：`width: 7px`、track 透明�
 
 未对齐项：下载进度条（`.update-panel__track`）未做——`update::download_and_stage` 目前不回报字节进度；忙碌图标不旋转（`Spin` 关键帧只对已挂载元素生效，需改结构，留后）。
 
-## 误判更正（2026-12-02）
+## 误判更正（2026-12-02 / 12-03）
 
 前几轮把几条本来能做的写成了「做不到」，都在这一轮改掉了。记下查过的位置，避免再犯：
 
@@ -333,11 +333,34 @@ Tauri 的规则（`ClipboardHistoryPanel.css`）：`width: 7px`、track 透明�
 | 没有滤镜，缺失文件没法降饱和 | 有，`.grayscale(/.opacity(/.blur(/.saturate(` 都在 `Styled` 上 | `element/style.rs` 中 `FilterFn` 与 `blur/brightness/contrast/grayscale/hue_rotate/invert/saturate/sepia` 一组方法 |
 | 名称删除线做不了 | 能做，`.line_through()` | `element/style.rs` 的 `Decoration` 一组：`underline` / `line_through` / `no_underline` |
 | 名称主干/扩展名分色要先有富文本 | 不必，相邻两个 `Text` 就够（主干 `truncate()`、扩展名常显） | 本轮 `file_shelf_ui::name_line` |
+| 一次性进场动画做不了，只能靠 `@keyframes` | 能做：节点先以初始态挂载，隔一帧改成终态，`transition_*` 就会跑；本轮已在切页、设置分页、歌词行、暂存磁贴上落地 | `nsh/src/ui/motion.rs`，验证过程见「动效」节 |
+| 挂载首帧就当成过渡起点，所以没有起点可过渡 | 不是；但**计时器不能在建树时启动**，否则元素真正上屏时早已过期 | 见「动效」节的两个坑 |
 
-仍然确实做不到的两类：
+仍然确实做不到的一类：
 
-- **一次性进场/离场关键帧**：Rust 侧只暴露四个内置关键帧（`Spin / Ping / Pulse / Bounce`，见 `element/style.rs` 的 `KEYFRAMES` 常量，`animation()` 按索引取），没有自定义关键帧的入口；`transition_*` 只能让「已挂载元素」的属性变化产生过渡，而 `when()` 是整棵子树挂载/卸载，所以暂存行的 arrive/leave 做不了。
 - **需要父/兄弟选择器的样式**：页点的 `:has(+ :hover)` 这类没有对应 API。
+
+## 动效（2026-12-03）
+
+`nsh-core` 没有自定义关键帧，但**进场仍然能做**：把节点以初始样式挂载，隔一帧改成终态，`transition_opacity` / `transition_transform` 就会补间。封装在 `nsh/src/ui/motion.rs::enter(content, from_opacity, from_y, duration_ms, delay_ms)`，`delay_ms` 用来做逐项错开。
+
+已经接上的位置：
+
+| 位置 | 起始 → 终态 | 时长 | 错开 |
+|---|---|---|---|
+| 岛内切页（6 页） | `opacity 0 / y 4` → `1 / 0` | `theme::PAGE_ENTER_MS`（180ms） | — |
+| 设置窗口分页 | 同上 | 180ms | — |
+| 歌词当前行 | `opacity .4 / y 8` → `1 / 0` | `theme::LYRIC_LINE_MS`（280ms） | 每次换行 |
+| 暂存磁贴 / 行 | `opacity 0 / y 6` → `1 / 0` | `theme::SHELF_ARRIVE_MS`（520ms） | 序号 × 30ms，最多 8 项 |
+
+验证方式（本轮唯一一次抓图，只为确认过渡真的跑起来）：把 `PAGE_ENTER_MS` 临时改成 6000ms，启动后立刻抓一张（展开后约 200ms）、2.5s 后再抓一张，最后 6s 时再抓一张。前两张的像素差 mean ≈ 6.06（差异集中在页面区 y≥103），后两张 ≈ 0.53（已稳定），说明内容确实在过渡中而不是瞬间到位；随后把时长改回 180ms。这条验证只跑一次，结果记在这里，不再重复抓图。
+
+两个坑（都踩过）：
+
+1. **计时器不能在建树时启动。** 第一版在 `enter()` 里直接 `spawn(async { timer(40ms).await; shown.set(true) })`，岛上六页是一次性建好、展开时才上屏的，等页面真正显示时计时器早就走完了，动画一次都没跑（临时把时长设成 6000ms、延迟设成 400ms 后抓图仍是完全不透明，才定位到这里）。
+2. **正确时机是元素第一次 `on_layout`。** 改成在 `on_layout` 回调里（用 `Cell<bool>` 保证只接一次）再起计时器/置位，过渡就有了起点；上表的四处都走这条路径。
+
+离场沿用同一机制反过来：先把信号置回起始态，等过渡时长到了再卸载节点（而不是立刻 `when(false)`）。目前只有暂存删除需要它，而删除现在是数据层立即移除，尚未接；接的时候要给条目加「离场中」标记，避免列表在过渡中途就重排。
 
 ## 分页外壳
 

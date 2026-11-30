@@ -329,8 +329,16 @@ pub fn panel(state: ShelfState) -> impl IntoElement {
                         })
                         .gap_x(px(theme::SPACE_XS))
                         .gap_y(move || px(if tiles() { theme::SPACE_XS } else { 6.0 }))
-                        .child(each(state.visible, |item| item.id.clone(), move |item, _| {
-                            item_card(state, item.get(), tiles())
+                        // `.shelf-item-arrive`: the files rise in one after another.
+                        .child(each(state.visible, |item| item.id.clone(), move |item, index| {
+                            let delay = (index.get().min(8) * 30) as u64;
+                            crate::ui::motion::enter(
+                                item_card(state, item.get(), tiles()),
+                                0.0,
+                                6.0,
+                                theme::SHELF_ARRIVE_MS,
+                                delay,
+                            )
                         }))
                         .child(when(
                             move || tiles() && state.items.get().len() < 4 && state.query.get().is_empty(),

@@ -739,27 +739,59 @@ fn expanded_island(
                 .flex_col()
                 .rounded(px(theme::PANEL_RADIUS))
                 .overflow_hidden()
+                // Each page mounts faded and a few points low, then settles: the page switch
+                // reads as a change of content rather than a hard cut (`IslandPages.tsx`).
                 .child(when(move || page.get() == IslandPage::Clipboard, move || {
-                    page_scroll(search_and_list(query, items, visible, dark))
+                    ui::motion::enter(
+                        page_scroll(search_and_list(query, items, visible, dark)),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
                 }))
                 .child(when(move || page.get() == IslandPage::Shelf, move || {
-                    page_scroll(file_shelf_ui::panel(shelf))
+                    ui::motion::enter(page_scroll(file_shelf_ui::panel(shelf)), 0.0, 4.0, theme::PAGE_ENTER_MS, 0)
                 }))
                 .child(when(move || page.get() == IslandPage::Translation, move || {
-                    page_scroll(translation_ui::island_panel(
-                        translation,
-                        translation_settings,
-                        settings_open,
-                    ))
+                    ui::motion::enter(
+                        page_scroll(translation_ui::island_panel(
+                            translation,
+                            translation_settings,
+                            settings_open,
+                        )),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
                 }))
                 .child(when(move || page.get() == IslandPage::Music, move || {
-                    page_scroll(music_page(media_state, dark, lyrics, settings_open))
+                    ui::motion::enter(
+                        page_scroll(music_page(media_state, dark, lyrics, settings_open)),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
                 }))
                 .child(when(move || page.get() == IslandPage::Battery, move || {
-                    page_scroll(battery_panel(batteries, read_batteries.clone()))
+                    ui::motion::enter(
+                        page_scroll(battery_panel(batteries, read_batteries.clone())),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
                 }))
                 .child(when(move || page.get() == IslandPage::Messages, move || {
-                    page_scroll(messages_page(wechat, wechat_enabled, qq, qq_enabled, dark))
+                    ui::motion::enter(
+                        page_scroll(messages_page(wechat, wechat_enabled, qq, qq_enabled, dark)),
+                        0.0,
+                        4.0,
+                        theme::PAGE_ENTER_MS,
+                        0,
+                    )
                 })),
         )
 }
@@ -2436,7 +2468,13 @@ fn settings_content(
                         .px(px(20.0))
                         .pb(px(20.0))
                         .max_w(px(theme::SETTINGS_PAGE_WIDTH))
-                        .child(settings_page_body(open, state, items, media_state, page)),
+                        .child(ui::motion::enter(
+                            settings_page_body(open, state, items, media_state, page),
+                            0.0,
+                            4.0,
+                            theme::PAGE_ENTER_MS,
+                            0,
+                        )),
                 ),
             ),
         )

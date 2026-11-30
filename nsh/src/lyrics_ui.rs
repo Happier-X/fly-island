@@ -370,6 +370,16 @@ pub fn panel(lyrics: LyricsState, media: Signal<Option<MediaState>>, dark: Signa
 }
 
 fn lyric_rows(lyrics: LyricsState, media: Signal<Option<MediaState>>, dark: Signal<bool>) -> impl IntoElement {
+    // A new line is a new node, so it mounts in the start state and rises into place
+    // (`@keyframes lyrics-line-in`). The key is the lyric index, so the change of line is the
+    // change of key; the surrounding rows stay put.
+    let current = signal(vec![line_index(&lyrics, media)]);
+    effect(move || {
+        let index = line_index(&lyrics, media);
+        if current.get_untracked() != vec![index] {
+            current.set(vec![index]);
+        }
+    });
     view()
         .flex_col()
         .w_full()
@@ -384,15 +394,21 @@ fn lyric_rows(lyrics: LyricsState, media: Signal<Option<MediaState>>, dark: Sign
                 .line_height(LineHeight::Multiple(1.35))
                 .text_color(move || palette(dark.get()).faint),
         )
-        .child(
-            text(move || current_line(&lyrics, media))
-                .truncate()
-                .h(px(25.0))
-                .text_size(px(18.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .line_height(LineHeight::Multiple(1.35))
-                .text_color(move || palette(dark.get()).fg),
-        )
+        .child(each(current, |index| *index, move |_, _| {
+            crate::ui::motion::enter(
+                text(move || current_line(&lyrics, media))
+                    .truncate()
+                    .h(px(25.0))
+                    .text_size(px(18.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .line_height(LineHeight::Multiple(1.35))
+                    .text_color(move || palette(dark.get()).fg),
+                0.4,
+                8.0,
+                theme::LYRIC_LINE_MS,
+                0,
+            )
+        }))
         .child(
             text(move || next_line(&lyrics, media))
                 .truncate()
@@ -401,6 +417,13 @@ fn lyric_rows(lyrics: LyricsState, media: Signal<Option<MediaState>>, dark: Sign
                 .line_height(LineHeight::Multiple(1.35))
                 .text_color(move || theme::TEXT_2),
         )
+}
+
+/// The index of the line being sung, so a change of line can be a change of node.
+fn line_index(lyrics: &LyricsState, media: Signal<Option<MediaState>>) -> usize {
+    let Some(state) = media.get() else { return 0 };
+    let (_, index) = line_at(lyrics, &state);
+    index as usize
 }
 
 /// The line before the sung one; stays empty at the top of a song so the rows never move.

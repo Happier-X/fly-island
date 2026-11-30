@@ -32,6 +32,12 @@ pub const EXPANDED_RADIUS: f32 = 30.0;
 /// The page panel inside the expanded card (`--island-radius` / 1.4 with the
 /// default 42 corner radius, then minus the card's 20px padding).
 pub const PANEL_RADIUS: f32 = 10.0;
+/// How long a page panel takes to settle after it mounts (`.lyrics-view` uses 280ms for a line).
+pub const PAGE_ENTER_MS: f32 = 180.0;
+/// A lyric line rising into place (`@keyframes lyrics-line-in`).
+pub const LYRIC_LINE_MS: f32 = 280.0;
+/// A staged file arriving (`@keyframes shelf-item-arrive`, 520ms).
+pub const SHELF_ARRIVE_MS: f32 = 520.0;
 /// A box inside a panel, with the panel's usual 16px padding (`--island-card-radius`).
 pub const CARD_RADIUS: f32 = 8.0;
 /// `--corner-sm`: the 6px corner the Tauri search field and note pills use.
@@ -362,5 +368,8 @@ mod tests {
         assert_eq!(SIDEBAR_WIDTH, 178.0);
         assert_eq!(SIDEBAR_ROW_HEIGHT, 30.0);
         assert_eq!(SETTINGS_PAGE_WIDTH, 600.0);
+        assert_eq!(PAGE_ENTER_MS, 180.0);
+        assert_eq!(LYRIC_LINE_MS, 280.0);
+        assert_eq!(SHELF_ARRIVE_MS, 520.0);
     }
 }
