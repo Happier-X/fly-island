@@ -6,6 +6,7 @@
 // page at a time, so parts stay unreferenced until their page is restyled.
 #[allow(dead_code)]
 pub mod icons;
+pub mod scrollbar;
 #[allow(dead_code)]
 pub mod theme;
 #[allow(dead_code)]

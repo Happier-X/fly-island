@@ -83,7 +83,7 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 文本图标 | `30×30` 居中，14px `--text-2` | 同 | 已对齐 |
 | 预览文案 | 13px / 500 / 行高 1.32 / 单行裁切 | 13px / `MEDIUM` / `truncate()` | 已对齐（行高按 44px 行内居中，视觉等效） |
 | 操作按钮 | `26×26`、pill、`--text-3`；悬停白字 + `white-a16` | 同；静止态 `opacity 0`、`group_hover` 显示 | 已对齐 |
-| 列表滚动条 | 7px、thumb `rgba(248,246,240,.28)` | 用 `scroll()` 默认滚动条 | **未对齐**：nsh-core 0.7.2 不给 `scroll()` 定制 scrollbar 样式 |
+| 列表滚动条 | `width: 7px`、track 透明、thumb `rgba(248,246,240,.28)`、pill 圆角 | 由 `ui/scrollbar.rs` 的全局面板主题给出同值 | 本轮修正（见「滚动条」） |
 | 空态 | `.clipboard-empty` 118 高居中、13px / 600 / `--text-3` | `clipboard_empty()`：118 高、13 / `SEMIBOLD` / `muted` | 本轮修正（原 12px、`py(36)`、`faint`） |
 | 无结果态 | 与空态同壳，文案不同 | 同壳 | 已对齐 |
 | 全部/收藏筛选 | `.clipboard-segments` 两段 + 2px 下划线 | 无 | **未做**：功能在本轮禁区（不做筛选） |
@@ -119,7 +119,7 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 | 空态 | `.shelf-empty`：三张错开 ±16° 的文件卡 + 13px / 600 标题 + 11.5px 说明 | 同：88×56 画布、三张 32×40 卡 ±π/8、标题 13/`SEMIBOLD`、说明 11.5 | 已对齐（拖放时标题换成「松开以加入」） |
 | 无结果态 | `.shelf-panel__no-match` 居中 12px `--text-3` | 同 | 已对齐 |
 | 错误行 | `.shelf-panel__error` 12px `#ffc7a1` + 重试 | 12px `WARNING_SOFT` + 重试按钮 | 已对齐 |
-| 列表面板滚动条 | `scrollbar-width: thin`、thumb `rgba(248,246,240,.24)` | `scroll()` 默认 | **未对齐**：与剪贴板同一个限制（nsh-core 0.7.2 不能定制 scrollbar） |
+| 列表面板滚动条 | `scrollbar-width: thin`、thumb `rgba(248,246,240,.24)`、7px | 全局主题（7px、pill、28% 白） | 已对齐（Tauri 这里是 24%，与剪贴板的 28% 差 1 个色阶；全局统一取 28%） |
 | 悬停抬起 | 悬停时图片 `translate 0 -2px` + 投影（行 `-1px`） | 无 | **未对齐**：`group_hover` 只调得到元素自身样式，图片是隔一层的子节点 |
 | 固定徽标 | 图片右下 15×15 白圆 + 深色描边（行 13×13） | 无 | **未做**：置顶只在操作行用 ★ 表示 |
 | 缺失 / 不可达 | 图片 `opacity .5 + grayscale`，名称删除线，`--text-3` | 尺寸文字换 `WARNING_SOFT`，图片不降饱和 | **未对齐**：没有 grayscale 滤镜，删除线也未设 |
@@ -135,6 +135,30 @@ Tauri 版的样式分散在 `src/styles/tokens.css` 与各组件的 `*.css` 里�
 2. **磁贴/行宽写死**：`grid` 的多列 `1fr` 在 nsh-core 里没有等价物，`flex_wrap` 只能给固定宽度。145 / 295 是按内容宽 594 推出的，窗口宽度是契约固定的 620，所以成立；如果哪天允许改变展开宽度，这两处要跟着算。
 3. **扩展名分色**：Tauri 把名称拆成「主干 + 扩展名」两段，主干省略号、扩展名常显。NSH 名称是单个 `Text`，只能整体裁切；要复刻得先支持富文本段落，本轮不做。
 4. **清空确认态**：Tauri 变红底白字，NSH 用 `WARNING_SOFT` 文字提示，避免为一次二次确认再引入一个 danger 底色 token。
+
+### 滚动条（2026-12-01）
+
+**之前写成「nsh-core 不给 `scroll()` 定制滚动条」是错的**，错法和上一次「没有滚动容器」一样：只查了 `element/style.rs`。能力在 `ops.rs` 和 `nsh-base`：
+
+- `nsh_core::ScrollbarSetting`：`Shown / Hidden / Themed(json) / ThemeValue(theme)`。
+- `nsh_base::scrollbar::ScrollbarTheme`：`mode`（`Scrolling / Hover / Always`）、`motion`（`idle / enter / exit / entrance`）、`min_thumb_length`、`vertical` / `horizontal`。
+- `ScrollbarLook`：`class` / `style` / `thumb_class` / `thumb_style` / `accessibility_label`，轨道和滑块的圆角、颜色、宽度、渐变都能写，Tailwind 的任意值（`w-[7px]`、`bg-[rgba(...)]`）会被解析。
+- 全局 `nsh_base::set_scrollbar_theme(Some(theme))`，单视图 `scroll().scrollbar(theme)`（本项目现在用全局）。
+
+Tauri 的规则（`ClipboardHistoryPanel.css`）：`width: 7px`、track 透明、thumb `rgba(248, 246, 240, 0.28)`、`border-radius: var(--radius-pill)`，列表再加 `padding-right: 4px`。NSH 的落在 `nsh/src/ui/scrollbar.rs`：
+
+| 项 | Tauri | NSH |
+|---|---|---|
+| 宽度 | 7px | `w-[7px]`，贴右边缘（`absolute inset-y-0 right-0`） |
+| 轨道 | 透明、pill | `p-0`，不画底 |
+| 滑块 | `rgba(248,246,240,.28)`、pill | `rounded-full bg-[rgba(248,246,240,0.28)]` |
+| 最短长度 | 浏览器默认 | `min_thumb_length = 48` |
+| 何时出现 | 有溢出就有 | `mode: Always`（有溢出才画） |
+| 列表留白 | `padding-right: 4px` | 剪贴板列表 `pr(4)` |
+
+`App()` 启动时调用一次 `ui::scrollbar::install()`。实测：125% 下滑块 8px（7×1.25）、150% 下 10px，颜色实测 R≈85（叠加在 R≈23 的底上，与 28% 白一致）。截图 `round3/clipboard-125-scrollbar.png`、`round3/clipboard-150-scrollbar.png`。
+
+`mode` 取 `Always` 而不是 `Scrolling`：Tauri 的 webkit 滚动条只要溢出就一直画着，`Scrolling` 会在停止滚动后淡出，反而不像。
 
 ## 分页外壳
 
