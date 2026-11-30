@@ -29,6 +29,10 @@ pub const EXPANDED_RADIUS: f32 = 30.0;
 pub const PANEL_RADIUS: f32 = 10.0;
 /// A box inside a panel, with the panel's usual 16px padding (`--island-card-radius`).
 pub const CARD_RADIUS: f32 = 8.0;
+/// `--corner-sm`: the 6px corner the Tauri search field and note pills use.
+pub const CORNER_SM: f32 = 6.0;
+/// `--corner-xs`: the 4px corner under a clipboard thumbnail.
+pub const CORNER_XS: f32 = 4.0;
 /// The header strip's height (`.island__header` min-height).
 pub const HEADER_HEIGHT: f32 = 34.0;
 /// A round icon button (`.icon-button`).
@@ -99,6 +103,8 @@ pub const WARNING: Color = Color::rgba(255, 209, 102, 255);
 pub const AGENT_IDLE: Color = Color::rgba(53, 233, 133, 255);
 /// `--color-focus-ring-soft`.
 pub const FOCUS_RING: Color = Color::rgba(143, 216, 255, 184);
+/// `--color-focus-ring-soft`: the 1px border a focused field draws.
+pub const FOCUS_RING_SOFT: Color = Color::rgba(143, 216, 255, 184);
 /// The default pulse dot (`pulseColor`).
 pub const PULSE: Color = Color::rgba(58, 228, 137, 255);
 /// The pulse dot's glow, `pulseColor` at 72%.

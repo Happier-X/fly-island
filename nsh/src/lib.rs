@@ -1684,10 +1684,20 @@ fn search_and_list(
                 .gap(px(theme::SPACE_MD))
                 .h(px(32.0))
                 .px(px(9.0))
-                .rounded(px(theme::CARD_RADIUS))
+                .rounded(px(theme::CORNER_SM))
                 .bg(theme::WHITE_A06)
+                .border(px(1.0))
+                .border_color(Color::rgba(0, 0, 0, 0))
+                .focus_within(|s| s.border_color(theme::FOCUS_RING_SOFT))
                 .text_color(theme::TEXT_3)
-                .child(widgets::icon(icons::SEARCH, 14.0))
+                .child(
+                    view()
+                        .w(px(18.0))
+                        .flex_shrink(0.0)
+                        .items_center()
+                        .justify_center()
+                        .child(widgets::icon(icons::SEARCH, 15.0)),
+                )
                 .child(
                     input()
                         .flex_1()
@@ -1696,6 +1706,7 @@ fn search_and_list(
                         .placeholder_color(theme::TEXT_PLACEHOLDER)
                         .text_color(theme::TEXT_1)
                         .text_size(px(theme::BODY_SIZE))
+                        .font_weight(FontWeight::SEMIBOLD)
                         .on_focus(move || focus::set_input_focused(true))
                         .on_blur(move || focus::set_input_focused(false))
                         .on_change(move |text: &str| {
@@ -1715,7 +1726,7 @@ fn search_and_list(
                         .duration(140.0)
                         .hover(|s| s.bg(theme::WHITE_A10).text_color(white()))
                         .on_press(move || query.set(String::new()))
-                        .child(widgets::icon(icons::X, 13.0))
+                        .child(widgets::icon(icons::X, 14.0))
                 })),
         )
         .child(
@@ -1723,6 +1734,7 @@ fn search_and_list(
                 .flex_col()
                 .w_full()
                 .min_w(px(0.0))
+                .gap(px(theme::SPACE_SM))
                 .pr(px(4.0))
                 .child(when(
                     move || visible.get().is_empty() && !query.get().is_empty(),
@@ -1748,12 +1760,12 @@ fn history_row(item: ReadSignal<ClipItem>, items: Signal<Vec<ClipItem>>) -> impl
                 .h(px(30.0))
                 .flex_shrink(0.0)
                 .overflow_hidden()
-                .rounded(px(6.0))
+                .rounded(px(theme::CORNER_XS))
                 .bg(theme::WHITE_A04)
                 .child(image(url).w(px(30.0)).h(px(30.0)).object_fit(ResizeMode::Cover))
                 .into_element(),
             None => widgets::icon_chip(icons::IMAGE, 30.0, theme::TEXT_2, theme::WHITE_A04)
-                .rounded(px(6.0))
+                .rounded(px(theme::CORNER_XS))
                 .into_element(),
         }
     } else {
@@ -2426,19 +2438,21 @@ fn pill(
         )
 }
 
+// `.clipboard-empty`: a 118px-tall centred plate, 13px semibold in text-3.
 fn empty_state(dark: Signal<bool>   ) -> impl IntoElement {
-    view().items_center().justify_center().py(px(36.0)).child(
-        text(move || t!("island.empty"))
-            .text_size(px(12.0))
-            .text_color(move || palette(dark.get()).faint),
-    )
+    clipboard_empty(t!("island.empty"), dark)
 }
 
 fn no_results(dark: Signal<bool>   ) -> impl IntoElement {
-    view().items_center().justify_center().py(px(36.0)).child(
-        text(move || t!("island.no_results"))
-            .text_size(px(12.0))
-            .text_color(move || palette(dark.get()).faint),
+    clipboard_empty(t!("island.no_results"), dark)
+}
+
+fn clipboard_empty(label: String, dark: Signal<bool>) -> impl IntoElement {
+    view().h(px(118.0)).w_full().items_center().justify_center().child(
+        text(label)
+            .text_size(px(theme::BODY_SIZE))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(move || palette(dark.get()).muted),
     )
 }
 
