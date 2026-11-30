@@ -16,6 +16,7 @@ use nsh_core::{
 
 use crate::palette;
 use crate::translation::{self, hotkey};
+use crate::ui::theme;
 
 static RESULT_SENDER: OnceLock<Mutex<mpsc::Sender<(u64, Result<String, String>)>>> = OnceLock::new();
 
@@ -458,95 +459,150 @@ pub fn translation_window(
         .content(move || content(state, settings, settings_open, dark))
 }
 
+/// Tauri's translation page (`TranslationPanel.css`): a direction bar, the source over the result
+/// and an action row — four rows, no labels, the panel itself being the surface.
 pub fn island_panel(
     state: TranslationState,
     settings: TranslationSettings,
     settings_open: Signal<bool>,
-    dark: Signal<bool>,
 ) -> impl IntoElement {
-    let count = move || {
-        let text = state.input.get();
-        format!("{} / {}", text.chars().count(), translation::MAX_CHARACTERS)
-    };
     view()
         .flex_1()
+        .min_h(px(0.0))
         .w_full()
         .flex_col()
-        .gap(px(5.0))
-        .px(px(14.0))
-        .pb(px(8.0))
+        .gap(px(12.0))
+        .pt(px(14.0))
+        .px(px(16.0))
+        .pb(px(14.0))
+        .rounded(px(theme::PANEL_RADIUS))
+        .border(px(1.0))
+        .border_color(theme::WHITE_A09)
+        .bg(theme::PAGE_SURFACE)
+        .child(toolbar(settings))
+        .child(source_field(state, settings))
+        .child(result_field(state))
+        .child(panel_footer(state, settings, settings_open))
+}
+
+/// `.translation-panel__toolbar`: direction, what it turns into, and who does it. Tauri uses a
+/// `<select>` here; NSH has no such control, so the three directions stay as segments.
+fn toolbar(settings: TranslationSettings) -> impl IntoElement {
+    let target = move || match settings.direction.get().as_str() {
+        "zh-en" => t!("island.translation_target_zh_en").to_string(),
+        "en-zh" => t!("island.translation_target_en_zh").to_string(),
+        _ => t!("island.translation_target_auto").to_string(),
+    };
+    let arrow = settings.direction.clone();
+    let set = move |direction: &'static str| {
+        settings.direction.set(direction.to_string());
+        save_tick(settings);
+    };
+    view()
+        .flex_shrink(0.0)
+        .w_full()
+        .flex_row()
+        .items_center()
+        .gap(px(6.0))
+        .child(segment(
+            move || t!("island.translation_auto").to_string(),
+            Rc::new(move || arrow.get() == "auto"),
+            move || set("auto"),
+        ))
+        .child(segment(
+            move || t!("island.translation_zh_en").to_string(),
+            Rc::new({
+                let arrow = settings.direction.clone();
+                move || arrow.get() == "zh-en"
+            }),
+            move || set("zh-en"),
+        ))
+        .child(segment(
+            move || t!("island.translation_en_zh").to_string(),
+            Rc::new({
+                let arrow = settings.direction.clone();
+                move || arrow.get() == "en-zh"
+            }),
+            move || set("en-zh"),
+        ))
         .child(
             view()
-                .flex_row()
+                .flex_shrink(0.0)
                 .items_center()
-                .gap(px(5.0))
-                .child(pill(
-                    move || t!("island.translation_auto"),
-                    Rc::new(move || settings.direction.get() == "auto"),
-                    move || {
-                        settings.direction.set("auto".to_string());
-                        save_tick(settings);
-                    },
-                    dark,
-                ))
-                .child(pill(
-                    move || t!("island.translation_zh_en"),
-                    Rc::new(move || settings.direction.get() == "zh-en"),
-                    move || {
-                        settings.direction.set("zh-en".to_string());
-                        save_tick(settings);
-                    },
-                    dark,
-                ))
-                .child(pill(
-                    move || t!("island.translation_en_zh"),
-                    Rc::new(move || settings.direction.get() == "en-zh"),
-                    move || {
-                        settings.direction.set("en-zh".to_string());
-                        save_tick(settings);
-                    },
-                    dark,
-                ))
-                .child(view().flex_1())
-                .child(
-                    text(move || provider_text(settings))
-                        .truncate()
-                        .text_size(px(9.0))
-                        .text_color(move || palette(dark.get()).faint),
-                ),
+                .justify_center()
+                .text_color(theme::TEXT_2)
+                .child(crate::ui::widgets::icon(crate::ui::icons::ARROW_RIGHT, 13.0)),
         )
         .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(5.0))
-                .child(
-                    text(move || t!("island.translation_source"))
-                        .text_size(px(10.0))
-                        .text_color(move || palette(dark.get()).muted),
-                )
-                .child(
-                    text(count)
-                        .text_size(px(9.0))
-                        .text_color(move || palette(dark.get()).faint),
-                )
-                .child(view().flex_1())
-                .child(small_button(t!("island.translation_paste"), dark, move || paste(state)))
-                .child(small_button(t!("island.translation_clear"), dark, move || clear(state))),
+            text(target)
+                .flex_shrink(0.0)
+                .text_size(px(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme::TEXT_2),
         )
+        .child(view().flex_1())
+        .child(
+            text(move || provider_text(settings))
+                .truncate()
+                .text_size(px(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme::TEXT_3),
+        )
+}
+
+/// One direction: 26px tall, white-8% fill and a white-10% edge like Tauri's `select`.
+fn segment(
+    label: impl Fn() -> String + 'static,
+    active: Rc<dyn Fn() -> bool + 'static>,
+    press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let fill = active.clone();
+    let tone = active.clone();
+    view()
+        .h(px(26.0))
+        .px(px(6.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(theme::CORNER_MD))
+        .border(px(1.0))
+        .border_color(theme::WHITE_A10)
+        .bg(move || if fill() { theme::WHITE_A16 } else { theme::WHITE_A08 })
+        .hover(|s| s.bg(theme::WHITE_A16))
+        .text_size(px(12.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(move || if tone() { theme::TEXT_1 } else { theme::TEXT_3 })
+        .on_press(press)
+        .child(text(label))
+}
+
+/// `.translation-panel__source`: the typed text over a white-8% fill, with the clear button
+/// floating in its top-right corner.
+fn source_field(state: TranslationState, settings: TranslationSettings) -> impl IntoElement {
+    view()
+        .flex_grow(0.9)
+        .min_h(px(64.0))
+        .min_w(px(0.0))
+        .w_full()
+        .rounded(px(theme::CORNER_MD))
+        .border(px(1.0))
+        .border_color(theme::WHITE_A10)
+        .bg(theme::WHITE_A08)
+        .focus_within(|s| s.border_color(theme::WHITE_A18))
         .child(
             input()
                 .multiline(true)
                 .submit_behavior(SubmitBehavior::Submit)
                 .value(move || state.input.get())
                 .placeholder(move || t!("island.translation_placeholder"))
-                .placeholder_color(move || palette(dark.get()).faint)
-                .text_color(move || palette(dark.get()).fg)
-                .bg(move || palette(dark.get()).input)
-                .h(px(104.0))
-                .p(px(8.0))
-                .rounded(px(8.0))
-                .text_size(px(12.5))
+                .placeholder_color(theme::TEXT_PLACEHOLDER)
+                .text_color(theme::TEXT_1)
+                .h_full()
+                .pt(px(8.0))
+                .pr(px(30.0))
+                .pb(px(8.0))
+                .pl(px(10.0))
+                .text_size(px(13.0))
                 .on_change(move |text: &str| {
                     state.input.set(text.to_string());
                     state.error.set(String::new());
@@ -554,93 +610,188 @@ pub fn island_panel(
                 })
                 .on_submit(move |_text: &str| submit(state, settings)),
         )
-        .child(
+        .child(when(move || !state.input.get().is_empty(), move || {
             view()
-                .flex_row()
+                .absolute()
+                .top(px(5.0))
+                .right(px(5.0))
+                .w(px(22.0))
+                .h(px(22.0))
                 .items_center()
-                .gap(px(5.0))
-                .child(
-                    text(move || t!("island.translation_result"))
-                        .text_size(px(10.0))
-                        .text_color(move || palette(dark.get()).muted),
-                )
-                .child(view().flex_1())
-                .child(when(move || !state.output.get().is_empty(), move || {
-                    small_button_dynamic(
-                        move || if state.copied.get() { t!("island.translation_copied") } else { t!("island.translation_copy") },
-                        dark,
-                        move || copy(state),
-                    )
-                })),
-        )
+                .justify_center()
+                .rounded(px(11.0))
+                .bg(theme::WHITE_A08)
+                .text_color(theme::TEXT_1)
+                .hover(|s| s.bg(theme::WHITE_A16).text_color(white()))
+                .on_press(move || clear(state))
+                .child(crate::ui::widgets::icon(crate::ui::icons::X, 13.0))
+        }))
+}
+
+/// `.translation-panel__result`: the answer under a hairline, scrollable, no frame of its own.
+fn result_field(state: TranslationState) -> impl IntoElement {
+    view()
+        .flex_grow(1.1)
+        .min_h(px(72.0))
+        .min_w(px(0.0))
+        .w_full()
+        .flex_col()
+        .border_t(px(1.0))
+        .border_color(theme::WHITE_A10)
+        .pt(px(8.0))
+        .px(px(10.0))
+        .pb(px(8.0))
         .child(
-            view()
+            scroll()
                 .flex_1()
+                .min_h(px(0.0))
                 .w_full()
-                .rounded(px(8.0))
-                .bg(move || palette(dark.get()).input)
-                .p(px(8.0))
-                .child(
-                    scroll()
-                        .flex_1()
-                        .scrollbar(false)
-                        .child(when(move || state.loading.get(), move || {
+                .child(when(move || state.loading.get() && state.output.get().is_empty(), move || {
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.0))
+                        .text_color(theme::TEXT_3)
+                        .child(crate::ui::widgets::icon(crate::ui::icons::REFRESH_CW, 14.0))
+                        .child(
                             text(move || t!("island.translation_loading"))
-                                .text_size(px(11.0))
-                                .text_color(move || palette(dark.get()).muted)
-                        }))
-                        .child(when(move || !state.loading.get() && !state.output.get().is_empty(), move || {
-                            text(move || state.output.get())
-                                .selectable(true)
-                                .text_size(px(12.0))
-                                .text_color(move || palette(dark.get()).fg)
-                        }))
-                        .child(when(move || !state.loading.get() && state.output.get().is_empty(), move || {
-                            text(move || t!("island.translation_empty_result"))
-                                .text_size(px(10.0))
-                                .text_color(move || palette(dark.get()).faint)
-                        })),
-                ),
-        )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(6.0))
-                .child(
-                    text(move || {
-                        let failure = state.error.get();
-                        if !failure.is_empty() {
-                            failure
-                        } else if !settings.key_present.get() {
-                            t!("island.translation_no_key")
-                        } else {
-                            t!("island.translation_enter")
-                        }
-                    })
-                    .flex_1()
-                    .truncate()
-                    .text_size(px(9.5))
-                    .text_color(move || if !state.error.get().is_empty() { palette(dark.get()).warning } else { palette(dark.get()).faint })
-                    .on_press(move || {
-                        if settings.key_present.get_untracked() == false {
-                            settings_open.set(true);
-                        }
-                    }),
-                )
-                .child(
-                    text(move || if state.error.get().is_empty() { t!("island.translation_translate") } else { t!("island.translation_retry") })
-                        .px(px(11.0))
-                        .py(px(4.0))
-                        .rounded(px(7.0))
-                        .bg(move || palette(dark.get()).accent)
-                        .text_size(px(11.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || palette(dark.get()).bg)
-                        .on_press(move || submit(state, settings)),
-                ),
+                                .text_size(px(13.0))
+                                .text_color(theme::TEXT_3),
+                        )
+                }))
+                .child(when(move || !state.output.get().is_empty(), move || {
+                    text(move || state.output.get())
+                        .selectable(true)
+                        .text_size(px(13.0))
+                        .text_color(theme::TEXT_1)
+                }))
+                .child(when(
+                    move || !state.loading.get() && state.output.get().is_empty(),
+                    move || {
+                        text(move || t!("island.translation_empty_result"))
+                            .text_size(px(13.0))
+                            .text_color(theme::TEXT_3)
+                    },
+                )),
         )
 }
+
+/// `.translation-panel__footer`: what happened, paste, copy, translate.
+fn panel_footer(
+    state: TranslationState,
+    settings: TranslationSettings,
+    settings_open: Signal<bool>,
+) -> impl IntoElement {
+    let paste_icon = move || {
+        round_button(
+            crate::ui::icons::CLIPBOARD,
+            14.0,
+            Rc::new(|| false),
+            Rc::new(move || paste(state)),
+        )
+    };
+    let copy_icon = move || {
+        let blank = state.output.clone();
+        round_button(
+            crate::ui::icons::COPY,
+            14.0,
+            Rc::new(move || blank.get().is_empty()),
+            Rc::new(move || copy(state)),
+        )
+    };
+    view()
+        .flex_shrink(0.0)
+        .w_full()
+        .flex_row()
+        .items_center()
+        .gap(px(6.0))
+        .child(
+            text(move || {
+                let failure = state.error.get();
+                if !failure.is_empty() {
+                    failure
+                } else if !settings.key_present.get() {
+                    t!("island.translation_no_key").to_string()
+                } else {
+                    String::new()
+                }
+            })
+            .flex_1()
+            .truncate()
+            .text_size(px(12.0))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(move || {
+                if state.error.get().is_empty() {
+                    theme::TEXT_1
+                } else {
+                    theme::DANGER_TEXT
+                }
+            })
+            .on_press(move || {
+                if state.error.get_untracked().is_empty() && !settings.key_present.get_untracked() {
+                    settings_open.set(true);
+                }
+            }),
+        )
+        .child(paste_icon())
+        .child(copy_icon())
+        .child(
+            view()
+                .h(px(28.0))
+                .px(px(14.0))
+                .flex_shrink(0.0)
+                .items_center()
+                .justify_center()
+                .rounded(px(14.0))
+                .bg(theme::PRIMARY_SOFT)
+                .opacity(move || if state.loading.get() { 0.6_f32 } else { 1.0_f32 })
+                .text_size(px(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme::ON_PRIMARY)
+                .hover(|s| s.bg(white()))
+                .on_press(move || {
+                    if !state.loading.get_untracked() {
+                        submit(state, settings);
+                    }
+                })
+                .child(text(move || {
+                    if state.loading.get() {
+                        t!("island.translation_loading").to_string()
+                    } else {
+                        t!("island.translation_translate").to_string()
+                    }
+                })),
+        )
+}
+
+/// `.translation-panel__icon`: a 28px disc, dimmed when it has nothing to act on.
+fn round_button(
+    markup: &'static str,
+    size: f32,
+    dim: Rc<dyn Fn() -> bool>,
+    press: Rc<dyn Fn()>,
+) -> impl IntoElement {
+    let tone = dim.clone();
+    let disabled = dim.clone();
+    view()
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex_shrink(0.0)
+        .items_center()
+        .justify_center()
+        .rounded(px(14.0))
+        .bg(theme::WHITE_A08)
+        .hover(|s| s.bg(theme::WHITE_A16).text_color(white()))
+        .opacity(move || if tone() { 0.4_f32 } else { 1.0_f32 })
+        .text_color(theme::TEXT_1)
+        .on_press(move || {
+            if !disabled() {
+                press();
+            }
+        })
+        .child(crate::ui::widgets::icon(markup, size))
+}
+
 fn content(
     state: TranslationState,
     settings: TranslationSettings,

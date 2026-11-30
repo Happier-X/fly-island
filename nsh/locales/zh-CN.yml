@@ -187,6 +187,9 @@ island:
   translation_auto: 自动
   translation_zh_en: 中 → 英
   translation_en_zh: 英 → 中
+  translation_target_auto: 双语
+  translation_target_zh_en: 英语
+  translation_target_en_zh: 中文
   translation_source: 原文
   translation_result: 译文
   translation_paste: 剪贴板

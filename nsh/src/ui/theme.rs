@@ -124,8 +124,14 @@ pub const WHITE_A18: Color = Color::rgba(255, 255, 255, 46);
 
 /// The warm warning tone `#ffc7a1` the shelf's error line uses.
 pub const WARNING_SOFT: Color = Color::rgba(255, 199, 161, 255);
-/// The shelf panel's own surface: `rgba(20, 20, 25, 0.88)` under a white 9% wash.
-pub const SHELF_BG: Color = Color::rgba(20, 20, 25, 224);
+/// An island page's own surface: `rgba(20, 20, 25, 0.88)` under a white 9% wash — the shelf and
+/// the translation panel both sit straight on the card with it.
+pub const PAGE_SURFACE: Color = Color::rgba(20, 20, 25, 224);
+/// The translation panel's error line: `#ff9aa9`.
+pub const DANGER_TEXT: Color = Color::rgba(255, 154, 169, 255);
+/// The translation panel's primary button: `rgba(240, 240, 243, .92)` with dark text.
+pub const PRIMARY_SOFT: Color = Color::rgba(240, 240, 243, 235);
+pub const ON_PRIMARY: Color = Color::rgba(16, 16, 19, 255);
 /// File-type tints the shelf's pictures use, straight from `FileShelfItem.css`.
 pub const FILE_FOLDER: Color = Color::rgba(246, 195, 91, 255);
 pub const FILE_DOCUMENT: Color = Color::rgba(127, 178, 255, 255);

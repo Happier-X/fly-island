@@ -276,7 +276,7 @@ pub fn panel(state: ShelfState) -> impl IntoElement {
                 theme::WHITE_A09
             }
         })
-        .bg(theme::SHELF_BG)
+        .bg(theme::PAGE_SURFACE)
         .child(when(move || !state.error.get().is_empty(), move || {
             view()
                 .flex_row()
@@ -313,7 +313,6 @@ pub fn panel(state: ShelfState) -> impl IntoElement {
                 .flex_1()
                 .min_h(px(0.0))
                 .w_full()
-                .scrollbar(false)
                 .child(
                     view()
                         .flex_row()

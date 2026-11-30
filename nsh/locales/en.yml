@@ -187,6 +187,9 @@ island:
   translation_auto: Auto
   translation_zh_en: ZH → EN
   translation_en_zh: EN → ZH
+  translation_target_auto: Bilingual
+  translation_target_zh_en: English
+  translation_target_en_zh: Chinese
   translation_source: Source
   translation_result: Translation
   translation_paste: Clipboard

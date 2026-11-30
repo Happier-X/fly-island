@@ -229,6 +229,7 @@ fn native(registry: &mut Registry) {
 /// The island root: capsule, clipboard history and settings.
 #[component]
 pub fn App() -> impl IntoElement {
+    ui::scrollbar::install();
     let expanded = signal(false);
     let settings_open = signal(false);
     let query = signal(String::new());
@@ -747,7 +748,6 @@ fn expanded_island(
                         translation,
                         translation_settings,
                         settings_open,
-                        dark,
                     ))
                 }))
                 .child(when(move || page.get() == IslandPage::Music, move || {
@@ -1675,6 +1675,7 @@ fn search_and_list(
         .flex_col()
         .gap(px(theme::SPACE_LG))
         .pt(px(theme::PANEL_PADDING))
+        .pr(px(4.0))
         .pb(px(18.0))
         // `.clipboard-search`: a 32px field, white 6% fill, focus ring soft.
         .child(
