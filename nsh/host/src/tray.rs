@@ -41,7 +41,7 @@ fn icon_data(host: HWND) -> NOTIFYICONDATAW {
     data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     data.uCallbackMessage = WM_HOST_TRAY;
     data.hIcon = app_icon();
-    for (slot, unit) in data.szTip.iter_mut().zip("焦点岛".encode_utf16()) {
+    for (slot, unit) in data.szTip.iter_mut().zip("灵动岛".encode_utf16()) {
         *slot = unit;
     }
     data

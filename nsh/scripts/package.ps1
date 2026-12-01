@@ -108,7 +108,7 @@ Copy-Item -LiteralPath (Join-Path $root 'crates\airsnip\THIRD-PARTY.md') `
     -Destination (Join-Path $portable 'AIRSNIP-THIRD-PARTY.md')
 
 $unsigned = @'
-FocuSD Island — 未签名发布 / Unsigned release
+灵动岛 — 未签名发布 / Unsigned release
 
 运行 focusd-island-host.exe；不要替换为 NSH 默认 runner。
 Run focusd-island-host.exe, not the NSH default runner.
@@ -153,7 +153,7 @@ $manifest = Join-Path $release 'nsh-update.json'
     version = $version
     url = "https://github.com/Happier-X/fly-island/releases/download/v$version/$name-setup.exe"
     sha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-    notes = "FocuSD Island $version 正式版"
+    notes = "灵动岛 $version 正式版"
 } | ConvertTo-Json | Set-Content -LiteralPath $manifest -Encoding UTF8
 $artifacts += $manifest
 $hashes = foreach ($artifact in $artifacts) {

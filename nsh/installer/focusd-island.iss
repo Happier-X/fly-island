@@ -9,7 +9,7 @@
 #ifndef OutputDir
   #error 缺少 /DOutputDir
 #endif
-#define AppName "FocuSD Island"
+#define AppName "灵动岛"
 #define AppExe "focusd-island-host.exe"
 
 [Setup]
@@ -62,6 +62,11 @@ Name: "autostart"; Description: "Start with Windows / 开机自动启动"; Flags
 [InstallDelete]
 ; 旧版程序组名带 (NSH) 后缀；不删掉会同时留着两套快捷方式。
 Type: filesandordirs; Name: "{userprograms}\FocuSD Island (NSH)"
+Type: files; Name: "{userprograms}\FocuSD Island\FocuSD Island.lnk"
+Type: files; Name: "{userprograms}\FocuSD Island\Uninstall FocuSD Island.lnk"
+Type: dirifempty; Name: "{userprograms}\FocuSD Island"
+Type: files; Name: "{userprograms}\FocuSD Island.lnk"
+Type: files; Name: "{userdesktop}\FocuSD Island.lnk"
 
 [Files]
 ; 暂存输入只包含完整宿主，不混入默认 runner。

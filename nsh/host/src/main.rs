@@ -301,7 +301,7 @@ mod host {
         log::info!("host pid {}", unsafe { GetCurrentProcessId() });
 
         let class_name = wide("FocusdIslandHost");
-        let title = wide("FocuSD Island host");
+        let title = wide("灵动岛");
         // SAFETY: registering one class before creating its window.
         let host = unsafe {
             let instance = match GetModuleHandleW(None) {
@@ -352,7 +352,7 @@ mod host {
         let view = match AppView::new(
             None,
             AppOptions {
-                title: "FocuSD Island (NSH host)".to_owned(),
+                title: "灵动岛".to_owned(),
                 app_id: APP_ID.to_owned(),
                 size: (320, 40),
                 transparent: true,

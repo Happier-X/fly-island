@@ -21,7 +21,7 @@ Unicode true
   !define OutFileBase "FocuSD-Island-bridge-${AppVersion}-x64-setup"
 !endif
 
-!define AppName "FocuSD Island"
+!define AppName "灵动岛"
 !define AppExe "focusd-island-host.exe"
 !define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\com.focusd.island.nsh_is1"
 !define RunValue "FocuSD Island"
@@ -36,13 +36,13 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 VIProductVersion "${BridgeVersion}.0"
 VIAddVersionKey "ProductName" "${AppName}"
-VIAddVersionKey "FileDescription" "FocuSD Island installer"
+VIAddVersionKey "FileDescription" "灵动岛安装程序"
 VIAddVersionKey "FileVersion" "${BridgeVersion}"
 VIAddVersionKey "ProductVersion" "${BridgeVersion}"
 VIAddVersionKey "LegalCopyright" "GPL-3.0"
 
-!define MUI_WELCOMEPAGE_TITLE "FocuSD Island"
-!define MUI_WELCOMEPAGE_TEXT "将安装新的 FocuSD Island 并替换旧的 Tauri 版。$\r$\n$\r$\n旧版的安装文件和开机自启项会被移除，应用数据保留。$\r$\n$\r$\n应用与安装器未做数字签名。"
+!define MUI_WELCOMEPAGE_TITLE "${AppName}"
+!define MUI_WELCOMEPAGE_TEXT "将安装新的 ${AppName} 并替换旧的 Tauri 版。$\r$\n$\r$\n旧版的安装文件和开机自启项会被移除，应用数据保留。$\r$\n$\r$\n应用与安装器未做数字签名。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -85,16 +85,17 @@ Section "Install"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\fly-island"
   RMDir /r "${OldInstallDir}"
   Delete "$SMPROGRAMS\fly-island.lnk"
-  Delete "$SMPROGRAMS\${AppName}.lnk"
+  Delete "$SMPROGRAMS\FocuSD Island.lnk"
   RMDir /r "$SMPROGRAMS\fly-island"
   Delete "$DESKTOP\fly-island.lnk"
+  Delete "$DESKTOP\FocuSD Island.lnk"
   ; 早期 NSH 安装器（Inno）留下的卸载器与快捷方式分组，否则会出现两套入口。
   Delete "$INSTDIR\unins000.exe"
   Delete "$INSTDIR\unins000.dat"
-  Delete "$SMPROGRAMS\${AppName} (NSH)\${AppName} (NSH).lnk"
-  Delete "$SMPROGRAMS\${AppName} (NSH)\Uninstall ${AppName} (NSH).lnk"
-  RMDir "$SMPROGRAMS\${AppName} (NSH)"
-  Delete "$DESKTOP\${AppName} (NSH).lnk"
+  Delete "$SMPROGRAMS\FocuSD Island (NSH)\FocuSD Island (NSH).lnk"
+  Delete "$SMPROGRAMS\FocuSD Island (NSH)\Uninstall FocuSD Island (NSH).lnk"
+  RMDir "$SMPROGRAMS\FocuSD Island (NSH)"
+  Delete "$DESKTOP\FocuSD Island (NSH).lnk"
 
   SetOutPath "$INSTDIR"
   File "${PackageDir}\${AppExe}"

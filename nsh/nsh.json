@@ -1,5 +1,5 @@
 {
-  "name": "FocuSD Island",
+  "name": "灵动岛",
   "id": "com.focusd.island.nsh",
   "version": "4.0.2",
   "build": 1,
@@ -9,7 +9,7 @@
   "appearance": "dark",
   "icon": "assets/icon.png",
   "window": {
-    "title": "FocuSD Island",
+    "title": "灵动岛",
     "frame": "none",
     "transparent": true,
     "level": "aboveDock",
