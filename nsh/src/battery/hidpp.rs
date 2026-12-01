@@ -24,12 +24,7 @@ pub(crate) fn read() -> Vec<PeripheralBatteryDevice> {
         // Short reports (0x10) are HID++ 1.0 / short 2.0; long reports (0x11) are 2.0.
         for report_id in [0x11u8, 0x10] {
             let report_len = if report_id == 0x11 { 20 } else { 7 };
-            if device.output_report_len != report_len || device.input_report_len != report_len {
-                continue;
-            }
-            // A receiver that does not answer a feature query on its first paired slot has no
-            // active device; probing the remaining slots would only wait out their timeouts.
-            if call(device, report_id, 1, 0x00, 0x00, &[0x10, 0x04]).is_none() {
+            if device.output_report_len != report_len || !matches!(device.input_report_len, 7 | 20) {
                 continue;
             }
             for index in HIDPP_INDICES {
@@ -54,8 +49,10 @@ pub(crate) fn read() -> Vec<PeripheralBatteryDevice> {
 
 fn probe(device: &HidDevice, report_id: u8, index: u8) -> Option<(u8, bool)> {
     if let Some(feature) = feature_index(device, report_id, index, FEATURE_UNIFIED_BATTERY) {
-        let reply = call(device, report_id, index, feature, 0x00, &[])?;
-        if let Some(level) = hidpp_unified_level(&reply) {
+        if let Some(level) = call(device, report_id, index, feature, 0x00, &[])
+            .as_deref()
+            .and_then(hidpp_unified_level)
+        {
             return Some((level, false));
         }
     }
@@ -131,9 +128,6 @@ fn call(
     params: &[u8],
 ) -> Option<Vec<u8>> {
     let len = if report_id == 0x11 { 20 } else { 7 };
-    if device.output_report_len != len || device.input_report_len != len {
-        return None;
-    }
     let mut request = vec![0u8; len];
     request[0] = report_id;
     request[1] = index;
@@ -153,10 +147,10 @@ fn call(
         }
         let reply = device.read_report(remaining)?;
         if reply.len() < 4
-            || reply[0] != report_id
+            || !matches!(reply[0], 0x10 | 0x11)
             || reply[1] != index
             || reply[2] != feature
-            || (reply[3] >> 4) != function
+            || reply[3] != request[3]
         {
             continue;
         }

@@ -22,13 +22,9 @@ pub(crate) fn hidpp_error(report: &[u8]) -> Option<u8> {
     Some(report.get(4).copied().unwrap_or(0xFF))
 }
 
-/// The feature index returned by a root-feature lookup. Short and long replies put it in
-/// different positions, so probe the three slots devices are known to use.
+/// 功能索引是短报文和长报文的第一个载荷字节，零表示不支持。
 pub(crate) fn hidpp_feature_index(report: &[u8]) -> Option<u8> {
-    [6, 4, 5]
-        .into_iter()
-        .filter_map(|position| report.get(position).copied())
-        .find(|index| *index != 0)
+    report.get(4).copied().filter(|index| *index != 0)
 }
 
 /// Battery percentage from a HID++ 2.0 unified battery (0x1004) status reply.
@@ -73,7 +69,7 @@ mod tests {
     fn hidpp_error_and_feature_index_are_read_from_replies() {
         assert_eq!(hidpp_error(&[0x10, 1, 0x00, 0x8F, 0x09]), Some(0x09));
         assert_eq!(hidpp_error(&[0x10, 1, 0x00, 0x00]), None);
-        assert_eq!(hidpp_feature_index(&[0x10, 1, 0x00, 0x00, 0, 0, 0x05]), Some(0x05));
+        assert_eq!(hidpp_feature_index(&[0x10, 1, 0x00, 0x00, 0, 0, 0x05]), None);
         assert_eq!(hidpp_feature_index(&[0x11, 1, 0x00, 0x00, 0x05]), Some(0x05));
         assert_eq!(hidpp_feature_index(&[0x10, 1, 0x00, 0x00]), None);
     }
