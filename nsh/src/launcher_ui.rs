@@ -85,15 +85,11 @@ pub fn start(settings: LauncherSettingsState) -> LauncherState {
     });
     set_interval(Duration::from_millis(150), move || {
         if launcher::hotkey::take_request() {
-            let next = !open.get_untracked();
-            if next {
-                query.set(String::new());
-                selected.set(-1);
-                error.set(String::new());
-                display.set(launcher::display_under_cursor());
-                launcher::ensure_index(settings.search_apps.get_untracked(), settings.search_files.get_untracked(), &folders_of(settings));
+            if open.get_untracked() {
+                open.set(false);
+            } else {
+                open_now(state, settings);
             }
-            open.set(next);
         }
     });
     effect(move || {
@@ -185,7 +181,7 @@ pub fn launcher_window(
         .default_size(size(px(680.0), px(460.0)))
         .default_position(WindowPosition::Center)
         .attributes(attributes)
-        .open(state.open)
+        // 外层按 open 挂载窗口，每次打开都重新读取鼠标所在屏幕。
         .on_open_change(move |event| {
             state.open.set(event.open);
             launcher::hotkey::set_nav(event.open);
