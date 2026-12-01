@@ -56,6 +56,8 @@ fn default_default_folder_mode() -> String {
 pub struct Preferences {
     pub dark: bool,
     #[serde(default)]
+    pub detached_settings: bool,
+    #[serde(default)]
     pub locale: String,
     #[serde(default = "default_true")]
     pub clipboard_enabled: bool,
@@ -133,6 +135,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             dark: true,
+            detached_settings: false,
             locale: String::new(),
             clipboard_enabled: true,
             capture_images: true,
@@ -495,6 +498,7 @@ pub fn load() -> Preferences {
     let launcher_settings = launcher.as_deref().and_then(parse_legacy_launcher);
     let mail_accounts = mail.as_deref().and_then(parse_legacy_mail).unwrap_or_default();
     let preferences = Preferences {
+        detached_settings: false,
         dark: legacy.as_ref().and_then(dark_from_settings).unwrap_or(true),
         locale: locale.unwrap_or_default(),
         clipboard_enabled: clipboard.map_or(true, |(enabled, _, _)| enabled),

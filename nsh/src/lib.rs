@@ -201,6 +201,7 @@ struct LyricsSettingsState {
 
 #[derive(Clone, Copy)]
 struct SettingsState {
+    detached: Signal<bool>,
     dark: Signal<bool>,
     clipboard_enabled: Signal<bool>,
     capture_images: Signal<bool>,
@@ -377,6 +378,7 @@ pub fn App() -> impl IntoElement {
         kinds: [notify_done, notify_question, notify_scheduled, notify_error],
     };
     let settings_state = SettingsState {
+        detached: signal(saved.detached_settings),
         dark,
         clipboard_enabled,
         capture_images,
@@ -498,6 +500,16 @@ pub fn App() -> impl IntoElement {
     window::install_shortcut(expanded);
     #[cfg(feature = "embedded")]
     embedded::start(expanded, settings_open);
+    effect(move || {
+        if settings_open.get() && !settings_state.detached.get() && !expanded.get_untracked() {
+            window::set_expanded(expanded, true);
+        }
+    });
+    effect(move || {
+        if !expanded.get() && !settings_state.detached.get_untracked() {
+            settings_open.set(false);
+        }
+    });
 
     effect(move || {
         if page.get() == IslandPage::Shelf {
@@ -543,7 +555,7 @@ pub fn App() -> impl IntoElement {
         .items_center()
         .justify_center()
         .child(when(expanded, move || {
-            expanded_island(expanded, settings_open, page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, read_batteries.clone(), wechat, wechat_enabled, qq, qq_enabled)
+            expanded_island(expanded, settings_open, settings_state, settings_page, page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, read_batteries.clone(), wechat, wechat_enabled, qq, qq_enabled)
         }))
         .child(when(move || !expanded.get(), move || {
             collapsed_island(expanded, shelf, shelf_show_count, items, dark, ai_state, media_state, lyrics)
@@ -684,6 +696,8 @@ fn copy_target(item: &ClipItem) -> CopyTarget {
 fn expanded_island(
     expanded: Signal<bool>,
     settings_open: Signal<bool>,
+    settings_state: SettingsState,
+    settings_page: Signal<SettingsPage>,
     page: Signal<IslandPage>,
     shelf: file_shelf_ui::ShelfState,
     query: Signal<String>,
@@ -704,6 +718,7 @@ fn expanded_island(
     qq: qq_ui::QqState,
     qq_enabled: Signal<bool>,
 ) -> impl IntoElement {
+    let inline_settings = move || settings_open.get() && !settings_state.detached.get();
     view()
         .w(px(theme::EXPANDED_WIDTH))
         .h(px(theme::EXPANDED_HEIGHT))
@@ -719,6 +734,7 @@ fn expanded_island(
         .child(expanded_header(
             expanded,
             settings_open,
+            settings_state.detached,
             page,
             launcher,
             launcher_settings,
@@ -741,7 +757,7 @@ fn expanded_island(
                 .overflow_hidden()
                 // Each page mounts faded and a few points low, then settles: the page switch
                 // reads as a change of content rather than a hard cut (`IslandPages.tsx`).
-                .child(when(move || page.get() == IslandPage::Clipboard, move || {
+                .child(when(move || !inline_settings() && page.get() == IslandPage::Clipboard, move || {
                     ui::motion::enter(
                         page_scroll(search_and_list(query, items, visible, dark)),
                         0.0,
@@ -750,10 +766,10 @@ fn expanded_island(
                         0,
                     )
                 }))
-                .child(when(move || page.get() == IslandPage::Shelf, move || {
+                .child(when(move || !inline_settings() && page.get() == IslandPage::Shelf, move || {
                     ui::motion::enter(page_scroll(file_shelf_ui::panel(shelf)), 0.0, 4.0, theme::PAGE_ENTER_MS, 0)
                 }))
-                .child(when(move || page.get() == IslandPage::Translation, move || {
+                .child(when(move || !inline_settings() && page.get() == IslandPage::Translation, move || {
                     ui::motion::enter(
                         page_scroll(translation_ui::island_panel(
                             translation,
@@ -766,7 +782,7 @@ fn expanded_island(
                         0,
                     )
                 }))
-                .child(when(move || page.get() == IslandPage::Music, move || {
+                .child(when(move || !inline_settings() && page.get() == IslandPage::Music, move || {
                     ui::motion::enter(
                         page_scroll(music_page(media_state, dark, lyrics, settings_open)),
                         0.0,
@@ -775,7 +791,7 @@ fn expanded_island(
                         0,
                     )
                 }))
-                .child(when(move || page.get() == IslandPage::Battery, move || {
+                .child(when(move || !inline_settings() && page.get() == IslandPage::Battery, move || {
                     ui::motion::enter(
                         page_scroll(battery_panel(batteries, read_batteries.clone())),
                         0.0,
@@ -784,7 +800,7 @@ fn expanded_island(
                         0,
                     )
                 }))
-                .child(when(move || page.get() == IslandPage::Messages, move || {
+                .child(when(move || !inline_settings() && page.get() == IslandPage::Messages, move || {
                     ui::motion::enter(
                         page_scroll(messages_page(wechat, wechat_enabled, qq, qq_enabled, dark)),
                         0.0,
@@ -792,6 +808,9 @@ fn expanded_island(
                         theme::PAGE_ENTER_MS,
                         0,
                     )
+                }))
+                .child(when(inline_settings, move || {
+                    settings_content(settings_open, settings_state, items, media_state, settings_page)
                 })),
         )
 }
@@ -799,6 +818,7 @@ fn expanded_island(
 fn expanded_header(
     expanded: Signal<bool>,
     settings_open: Signal<bool>,
+    detached: Signal<bool>,
     page: Signal<IslandPage>,
     launcher: LauncherState,
     launcher_settings: LauncherSettingsState,
@@ -852,12 +872,12 @@ fn expanded_header(
                 .items_center()
                 .gap(px(theme::SPACE_XS))
                 .flex_shrink(0.0)
-                .child(page_dot_button(page, IslandPage::Clipboard, theme::DOT_CLIPBOARD))
-                .child(page_dot_button(page, IslandPage::Shelf, theme::DOT_SHELF))
-                .child(page_dot_button(page, IslandPage::Translation, theme::DOT_TRANSLATION))
-                .child(page_dot_button(page, IslandPage::Music, theme::DOT_MUSIC))
-                .child(page_dot_button(page, IslandPage::Battery, theme::DOT_BATTERY))
-                .child(page_dot_button(page, IslandPage::Messages, theme::DOT_MESSAGES)),
+                .child(page_dot_button(page, settings_open, detached, IslandPage::Clipboard, theme::DOT_CLIPBOARD))
+                .child(page_dot_button(page, settings_open, detached, IslandPage::Shelf, theme::DOT_SHELF))
+                .child(page_dot_button(page, settings_open, detached, IslandPage::Translation, theme::DOT_TRANSLATION))
+                .child(page_dot_button(page, settings_open, detached, IslandPage::Music, theme::DOT_MUSIC))
+                .child(page_dot_button(page, settings_open, detached, IslandPage::Battery, theme::DOT_BATTERY))
+                .child(page_dot_button(page, settings_open, detached, IslandPage::Messages, theme::DOT_MESSAGES)),
         )
         .child(
             view()
@@ -903,8 +923,20 @@ fn page_scroll(content: impl IntoElement) -> impl IntoElement {
 }
 
 /// One page dot: the page's colour, lit while its page is the one showing.
-fn page_dot_button(page: Signal<IslandPage>, target: IslandPage, color: Color) -> impl IntoElement {
-    widgets::page_dot(color, page.get() == target).on_press(move || page.set(target))
+fn page_dot_button(
+    page: Signal<IslandPage>,
+    settings_open: Signal<bool>,
+    detached: Signal<bool>,
+    target: IslandPage,
+    color: Color,
+) -> impl IntoElement {
+    widgets::page_dot(color, page.get() == target && (!settings_open.get() || detached.get()))
+        .on_press(move || {
+            if !detached.get_untracked() {
+                settings_open.set(false);
+            }
+            page.set(target);
+        })
 }
 
 // Parked: the expanded card no longer stacks the AI status, and its placement is
@@ -2436,8 +2468,12 @@ fn settings_window(
         .kind(nsh_core::desktop::WindowKind::Normal)
         .title(t!("island.settings"))
         .default_size(size(px(520.0), px(820.0)))
-        .open(open)
-        .on_open_change(move |event| open.set(event.open))
+        .open(move || open.get() && state.detached.get())
+        .on_open_change(move |event| {
+            if state.detached.get_untracked() {
+                open.set(event.open);
+            }
+        })
         .content(move || settings_content(open, state, items, media_state, page))
 }
 
@@ -2501,6 +2537,7 @@ fn settings_page_body(
                 .child(page_title(move || t!("island.general"), state))
                 .child(section_label(move || t!("island.language"), state))
                 .child(locale_row(state))
+                .child(toggle_row(move || t!("island.detached_settings"), state.detached, state))
                 .child(toggle_row(move || t!("island.shelf_show_count"), state.shelf_show_count, state))
         }))
         .child(when(move || page.get() == SettingsPage::Appearance, move || {
@@ -3267,6 +3304,7 @@ fn clipboard_empty(label: String, dark: Signal<bool>) -> impl IntoElement {
 fn save_settings(state: SettingsState) {
     preferences::save(&preferences::Preferences {
         dark: state.dark.get_untracked(),
+        detached_settings: state.detached.get_untracked(),
         locale: locale().as_str().to_string(),
         clipboard_enabled: state.clipboard_enabled.get_untracked(),
         capture_images: state.capture_images.get_untracked(),

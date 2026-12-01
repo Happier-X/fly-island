@@ -9,6 +9,7 @@ island:
   show: 显示岛屿
   quit: 退出
   general: 常规
+  detached_settings: 独立设置窗口
   music: 音乐
   close: 关闭设置
   settings: 设置

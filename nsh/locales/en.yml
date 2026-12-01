@@ -9,6 +9,7 @@ island:
   show: Show island
   quit: Quit
   general: General
+  detached_settings: Separate settings window
   music: Music
   close: Close settings
   settings: Settings
