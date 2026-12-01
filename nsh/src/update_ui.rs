@@ -31,7 +31,7 @@ pub fn start(endpoint: String, auto_check: bool) -> UpdateState {
         error: signal(String::new()),
     };
     spawn(async move {
-        if auto_check && !state.endpoint.get_untracked().trim().is_empty() {
+        if auto_check {
             check_now(state);
         }
         loop {
@@ -72,10 +72,6 @@ pub fn check_now(state: UpdateState) {
         return;
     }
     let endpoint = state.endpoint.get_untracked();
-    if endpoint.trim().is_empty() {
-        state.status.set(t!("island.update_no_endpoint"));
-        return;
-    }
     state.busy.set(true);
     state.status.set(t!("island.update_checking"));
     state.error.set(String::new());

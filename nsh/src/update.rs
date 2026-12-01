@@ -12,6 +12,8 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 const MAX_PACKAGE_BYTES: u64 = 240 * 1024 * 1024;
+pub const DEFAULT_ENDPOINT: &str =
+    "https://github.com/Happier-X/fly-island/releases/latest/download/nsh-update.json";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Manifest {
@@ -63,9 +65,7 @@ pub fn current_version() -> &'static str {
 }
 
 pub fn check(endpoint: &str) -> Result<Option<Available>, String> {
-    if endpoint.trim().is_empty() {
-        return Ok(None);
-    }
+    let endpoint = if endpoint.trim().is_empty() { DEFAULT_ENDPOINT } else { endpoint };
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(12))
         .build()
