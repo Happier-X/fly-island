@@ -2667,7 +2667,7 @@ fn settings_page_body(
                 .child(page_title(move || t!("island.update_title"), state))
                 .child(update_settings(state, dark))
                 .child(
-                    text(move || t!("island.about", version = "0.1.0"))
+                    text(move || t!("island.about", version = update::current_version()))
                         .text_size(px(11.0))
                         .text_color(move || palette(state.dark.get()).faint),
                 )
