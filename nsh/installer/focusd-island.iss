@@ -64,7 +64,7 @@ Name: "autostart"; Description: "Start with Windows / 开机自动启动"; Flags
 Type: filesandordirs; Name: "{userprograms}\FocuSD Island (NSH)"
 
 [Files]
-; 根目录仅一个应用 exe，保证现有 zip 更新器不会选中默认 runner 或安装器。
+; 暂存输入只包含完整宿主，不混入默认 runner。
 Source: "{#PackageDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PackageDir}\app.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PackageDir}\nsh\app.json"; DestDir: "{app}\nsh"; Flags: ignoreversion
@@ -83,8 +83,34 @@ Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
-; 故意不设置 [Run]：安装结束不自动启动应用。
-; 故意不设置 [UninstallDelete]：不递归清理安装目录或用户数据。
-; 不注册开机自启，不修改权限/账号/邮箱，也不触碰 Tauri 安装或数据。
-; 目录选择页允许自选位置；请选当前用户可写的目录，否则现有在线更新会失败。
-; 安装器的卸载日志只跟踪自身安装文件，便携更新增加的文件可能需要人工处理。
+[Run]
+; 只有应用内更新会重启；手动安装仍由用户自行启动。
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsAppUpdate
+
+[Code]
+function OpenProcess(Access: LongWord; Inherit: Boolean; Pid: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function IsAppUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') <> '0';
+end;
+
+function InitializeSetup: Boolean;
+var
+  Handle: THandle;
+begin
+  Result := True;
+  Handle := OpenProcess($00100000, False, StrToIntDef(ExpandConstant('{param:UPDATEPID|0}'), 0));
+  if Handle <> 0 then
+  begin
+    Result := WaitForSingleObject(Handle, 30000) = 0;
+    CloseHandle(Handle);
+    if not Result then
+      MsgBox('应用未能退出，更新已停止，请退出应用后重新运行安装器。', mbError, MB_OK);
+  end;
+end;

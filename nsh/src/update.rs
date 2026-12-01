@@ -1,4 +1,4 @@
-//! The NSH update manifest, download, hash check and portable-package replacement.
+//! 更新清单、安装包下载、哈希校验与安装器升级。
 
 use std::{
     fs,
@@ -83,8 +83,8 @@ pub fn check(endpoint: &str) -> Result<Option<Available>, String> {
     parse_manifest(&bytes, current_version())
 }
 
-/// Downloads the package, checks its SHA-256 and extracts it into a fresh directory.
-pub fn download_and_stage(available: &Available, parent: &Path) -> Result<PathBuf, String> {
+/// 下载安装包并校验 SHA-256。
+pub fn download_installer(available: &Available, parent: &Path) -> Result<PathBuf, String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(120))
         .build()
@@ -113,34 +113,9 @@ pub fn download_and_stage(available: &Available, parent: &Path) -> Result<PathBu
         ));
     }
     fs::create_dir_all(parent).map_err(|error| format!("创建更新临时目录失败：{error}"))?;
-    let archive_path = parent.join("update.zip");
-    fs::write(&archive_path, &bytes).map_err(|error| format!("写入更新包失败：{error}"))?;
-    let raw = parent.join("raw");
-    if raw.exists() {
-        fs::remove_dir_all(&raw).map_err(|error| format!("清理旧更新目录失败：{error}"))?;
-    }
-    fs::create_dir_all(&raw).map_err(|error| format!("创建解包目录失败：{error}"))?;
-    let file = fs::File::open(&archive_path).map_err(|error| format!("打开更新包失败：{error}"))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|error| format!("更新包不是有效 zip：{error}"))?;
-    archive
-        .extract(&raw)
-        .map_err(|error| format!("解包更新失败：{error}"))?;
-    package_root(&raw)
-}
-
-fn package_root(raw: &Path) -> Result<PathBuf, String> {
-    if raw.join("nsh").join("app.json").is_file() {
-        return Ok(raw.to_path_buf());
-    }
-    let entries = fs::read_dir(raw)
-        .map_err(|error| format!("读取解包目录失败：{error}"))?
-        .filter_map(Result::ok)
-        .collect::<Vec<_>>();
-    let dirs = entries.iter().filter(|entry| entry.path().is_dir()).collect::<Vec<_>>();
-    if dirs.len() == 1 && dirs[0].path().join("nsh").join("app.json").is_file() {
-        return Ok(dirs[0].path());
-    }
-    Err("更新包里找不到 nsh/app.json。".to_string())
+    let installer = parent.join(format!("FocuSD-Island-{}-setup.exe", available.version));
+    fs::write(&installer, &bytes).map_err(|error| format!("写入安装包失败：{error}"))?;
+    Ok(installer)
 }
 
 pub fn target_dir() -> Result<PathBuf, String> {
@@ -154,71 +129,19 @@ pub fn target_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| "找不到当前程序目录。".to_string())
 }
 
-/// Copies the staged portable package into target and starts its exe. When target is the
-/// running install, a small cmd helper waits for this process to exit before copying.
-pub fn install_and_restart(staging: &Path, target: &Path) -> Result<(), String> {
-    let exe = find_exe(staging)?;
-    let current = std::env::current_exe().ok();
-    let running_dir = current.as_ref().and_then(|path| path.parent()).map(Path::to_path_buf);
-    if running_dir.as_ref().is_some_and(|dir| dir == target) {
-        let helper = target.join("focusd-island-update.cmd");
-        let staging_text = staging.display().to_string().replace('"', "");
-        let target_text = target.display().to_string().replace('"', "");
-        let exe_name = exe.file_name().and_then(|name| name.to_str()).unwrap_or("FocuSD Island (NSH).exe");
-        let script = format!(
-            "@echo off\r\ntimeout /t 2 /nobreak >nul\r\nxcopy /E /I /Y \"{staging_text}\\*\" \"{target_text}\\\" >nul\r\nstart \"\" \"{target_text}\\{exe_name}\"\r\ndel \"%~f0\"\r\n"
-        );
-        fs::write(&helper, script).map_err(|error| format!("写入更新重启脚本失败：{error}"))?;
-        let mut command = Command::new("cmd");
-        command.args(["/C", &helper.display().to_string()]);
-        // The island itself has no console; without this the helper flashes a window.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
-        command
-            .spawn()
-            .map_err(|error| format!("启动更新重启脚本失败：{error}"))?;
-        return Ok(());
-    }
-    copy_tree(staging, target)?;
-    let target_exe = target.join(exe.file_name().ok_or_else(|| "更新包没有 exe 文件名。".to_string())?);
-    Command::new(&target_exe)
-        .spawn()
-        .map_err(|error| format!("启动更新后的程序失败：{error}"))?;
+/// 安装器等待当前进程退出，再原地升级并启动新版。
+pub fn install_and_restart(installer: &Path, target: &Path) -> Result<(), String> {
+    let mut command = Command::new(installer);
+    command.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE=1"]);
+    command.arg(format!("/UPDATEPID={}", std::process::id()));
+    command.arg(format!("/DIR={}", target.display()));
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+    command.spawn().map_err(|error| format!("启动更新安装器失败：{error}"))?;
     Ok(())
 }
 
-fn find_exe(root: &Path) -> Result<PathBuf, String> {
-    let entries = fs::read_dir(root).map_err(|error| format!("读取更新目录失败：{error}"))?;
-    for entry in entries.filter_map(Result::ok) {
-        let path = entry.path();
-        if path.is_file()
-            && path
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
-        {
-            return Ok(path);
-        }
-    }
-    Err("更新包里找不到 exe。".to_string())
-}
-
-fn copy_tree(source: &Path, target: &Path) -> Result<(), String> {
-    fs::create_dir_all(target).map_err(|error| format!("创建安装目录失败：{error}"))?;
-    for entry in fs::read_dir(source).map_err(|error| format!("读取更新目录失败：{error}"))? {
-        let entry = entry.map_err(|error| format!("读取更新文件失败：{error}"))?;
-        let path = entry.path();
-        let destination = target.join(entry.file_name());
-        if path.is_dir() {
-            copy_tree(&path, &destination)?;
-        } else {
-            fs::copy(&path, &destination)
-                .map_err(|error| format!("覆盖 {} 失败：{error}", destination.display()))?;
-        }
-    }
-    Ok(())
-}
-
-/// The manifest URL the settings page edits; empty disables checks.
+/// 设置页中的更新清单地址；空值使用官方地址。
 pub fn normalize_endpoint(value: &str) -> String {
     value.trim().to_string()
 }
@@ -279,18 +202,8 @@ mod tests {
             notes: None,
         };
         let dir = std::env::temp_dir().join("focusd-update-hash-test");
-        let error = download_and_stage(&available, &dir).unwrap_err();
+        let error = download_installer(&available, &dir).unwrap_err();
         assert!(error.contains("SHA-256"));
     }
 
-    #[test]
-    fn a_file_target_is_a_write_error() {
-        let stage = std::env::temp_dir().join("focusd-update-stage-test");
-        let target = std::env::temp_dir().join("focusd-update-target-file");
-        std::fs::create_dir_all(&stage).unwrap();
-        std::fs::write(stage.join("app.exe"), b"exe").unwrap();
-        std::fs::write(&target, b"not a directory").unwrap();
-        let error = install_and_restart(&stage, &target).unwrap_err();
-        assert!(error.contains("安装目录"));
-    }
 }

@@ -2,11 +2,10 @@
 #requires -Version 7.0
 # 完整构建：pwsh -File nsh/scripts/package.ps1
 # 复用本脚本产物：pwsh -File nsh/scripts/package.ps1 -SkipBuild
-# 仅便携包：加 -PortableOnly；不会生成或运行安装器。
+# 只生成安装包；portable 目录仅作为安装器的内部暂存输入。
 [CmdletBinding()]
 param(
     [switch]$SkipBuild,
-    [switch]$PortableOnly,
     [string]$IsccPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 )
 
@@ -47,7 +46,7 @@ $installer = Join-Path $nshDir 'installer\focusd-island.iss'
 if (Test-Path -LiteralPath $release) {
     throw "输出目录已存在，请先人工保留或移走，不会覆盖：$release"
 }
-if (-not $PortableOnly -and -not (Test-Path -LiteralPath $IsccPath -PathType Leaf)) {
+if (-not (Test-Path -LiteralPath $IsccPath -PathType Leaf)) {
     throw '找不到 ISCC.exe。请通过 -IsccPath 指向已安装的 Inno Setup 6；脚本不会安装它。'
 }
 
@@ -130,19 +129,14 @@ corresponding source and build instructions under GPL-3.0.
 '@
 [IO.File]::WriteAllText((Join-Path $portable 'UNSIGNED.txt'), $unsigned, [Text.UTF8Encoding]::new($false))
 
-$zip = Join-Path $release "$name.zip"
-Compress-Archive -Path (Join-Path $portable '*') -DestinationPath $zip -CompressionLevel Optimal
-$artifacts = @($zip)
-if (-not $PortableOnly) {
-    Invoke-Tool $IsccPath @(
-        "/DAppVersion=$version", "/DPackageDir=$portable", "/DOutputDir=$release", $installer
-    )
-    $setup = Join-Path $release "$name-setup.exe"
-    if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) {
-        throw "ISCC 未生成预期文件：$setup"
-    }
-    $artifacts += $setup
+Invoke-Tool $IsccPath @(
+    "/DAppVersion=$version", "/DPackageDir=$portable", "/DOutputDir=$release", $installer
+)
+$setup = Join-Path $release "$name-setup.exe"
+if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) {
+    throw "ISCC 未生成预期文件：$setup"
 }
+$artifacts = @($setup)
 
 # 记录实际打包的宿主，便于 -SkipBuild 时追溯；不声称二进制与源码已验证一致。
 $record = [ordered]@{
@@ -154,6 +148,14 @@ $record = [ordered]@{
     signed = $false
 }
 $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $release 'package-inputs.json') -Encoding UTF8
+$manifest = Join-Path $release 'nsh-update.json'
+[ordered]@{
+    version = $version
+    url = "https://github.com/Happier-X/fly-island/releases/download/v$version/$name-setup.exe"
+    sha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+    notes = "FocuSD Island $version 正式版"
+} | ConvertTo-Json | Set-Content -LiteralPath $manifest -Encoding UTF8
+$artifacts += $manifest
 $hashes = foreach ($artifact in $artifacts) {
     '{0}  {1}' -f (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash.ToLowerInvariant(),
         [IO.Path]::GetFileName($artifact)

@@ -177,11 +177,11 @@ island:
   update_found: "发现新版本 %{version}"
   update_no_endpoint: "未配置更新地址"
   update_downloading: "正在下载并校验更新…"
-  update_applied: "更新已应用，正在重启"
+  update_applied: "正在启动安装器，应用即将退出"
   update_signed_note: "清单含签名字段，但当前未配置公钥，签名未验证"
   update_unsigned_note: "未签名包：只校验 SHA-256；Windows SmartScreen 可能提示"
   update_title: "自动更新"
-  update_endpoint_placeholder: "更新清单 URL（留空关闭）"
+  update_endpoint_placeholder: "更新清单 URL（留空使用官方地址）"
   update_check: "检查更新"
   update_install: "下载并重启"
   shelf_no_match: 没有匹配的文件

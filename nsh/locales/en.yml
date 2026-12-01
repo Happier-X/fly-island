@@ -177,11 +177,11 @@ island:
   update_found: "Version %{version} is available"
   update_no_endpoint: "No update endpoint configured"
   update_downloading: "Downloading and verifying the update…"
-  update_applied: "Update applied, restarting"
+  update_applied: "Starting installer, closing app"
   update_signed_note: "The manifest carries a signature, but no public key is configured, so it was not verified"
   update_unsigned_note: "Unsigned package: only SHA-256 is verified; SmartScreen may warn"
   update_title: "Updates"
-  update_endpoint_placeholder: "Manifest URL (empty disables)"
+  update_endpoint_placeholder: "Manifest URL (empty uses official server)"
   update_check: "Check for updates"
   update_install: "Download and restart"
   shelf_no_match: No matching files

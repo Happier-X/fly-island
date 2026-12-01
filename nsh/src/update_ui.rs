@@ -57,9 +57,7 @@ pub fn start(endpoint: String, auto_check: bool) -> UpdateState {
                 Event::Install(Ok(())) => {
                     state.status.set(t!("island.update_applied"));
                     state.error.set(String::new());
-                    if std::env::var_os("NSH_UPDATE_TARGET_DIR").is_none() {
-                        std::process::exit(0);
-                    }
+                    std::process::exit(0);
                 }
             }
         }
@@ -96,9 +94,9 @@ pub fn install_now(state: UpdateState) {
     std::thread::spawn(move || {
         let result = (|| {
             let staging = std::env::temp_dir().join("focusd-island-nsh-update");
-            let root = update::download_and_stage(&available, &staging)?;
+            let installer = update::download_installer(&available, &staging)?;
             let target = update::target_dir()?;
-            update::install_and_restart(&root, &target)
+            update::install_and_restart(&installer, &target)
         })();
         if let Ok(mut event) = EVENT.lock() {
             *event = Some(Event::Install(result));
