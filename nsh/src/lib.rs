@@ -232,6 +232,8 @@ fn native(registry: &mut Registry) {
 pub fn App() -> impl IntoElement {
     ui::scrollbar::install();
     let expanded = signal(false);
+    let preview = signal(false);
+    let hover_ticket = signal(0u64);
     let settings_open = signal(false);
     let settings_page = signal(SettingsPage::General);
     let query = signal(String::new());
@@ -501,13 +503,19 @@ pub fn App() -> impl IntoElement {
     #[cfg(feature = "embedded")]
     embedded::start(expanded, settings_open);
     effect(move || {
-        if settings_open.get() && !settings_state.detached.get() && !expanded.get_untracked() {
-            window::set_expanded(expanded, true);
+        if settings_open.get() && !settings_state.detached.get() {
+            preview.set(false);
+            if !expanded.get_untracked() {
+                window::set_expanded(expanded, true);
+            }
         }
     });
     effect(move || {
-        if !expanded.get() && !settings_state.detached.get_untracked() {
-            settings_open.set(false);
+        if !expanded.get() {
+            preview.set(false);
+            if !settings_state.detached.get_untracked() {
+                settings_open.set(false);
+            }
         }
     });
 
@@ -539,6 +547,7 @@ pub fn App() -> impl IntoElement {
                     continue;
                 }
                 file_shelf_ui::add_dropped(shelf_state, paths);
+                preview.set(false);
                 page_signal.set(IslandPage::Shelf);
                 shelf_state.dropping.set(true);
                 if !expanded_signal.get_untracked() {
@@ -550,23 +559,65 @@ pub fn App() -> impl IntoElement {
         });
     }
 
+    let lock_open = move |target: Option<IslandPage>| {
+        if let Some(target) = target {
+            page.set(target);
+        }
+        preview.set(false);
+        if !expanded.get_untracked() {
+            window::set_expanded(expanded, true);
+        }
+    };
+    let capsule = move || {
+        collapsed_island(lock_open, shelf, shelf_show_count, items, dark, ai_state, media_state, lyrics)
+    };
+
     view()
         .flex_1()
         .items_center()
         .justify_center()
+        .on_mouse_enter(move |_: &MouseEvent| {
+            let ticket = hover_ticket.get_untracked() + 1;
+            hover_ticket.set(ticket);
+            if !expanded.get_untracked() {
+                set_timeout(Duration::from_millis(220), move || {
+                    if hover_ticket.get_untracked() == ticket && !expanded.get_untracked() {
+                        preview.set(true);
+                        window::set_expanded(expanded, true);
+                    }
+                });
+            }
+        })
+        .on_mouse_leave(move |_: &MouseEvent| {
+            let ticket = hover_ticket.get_untracked() + 1;
+            hover_ticket.set(ticket);
+            if preview.get_untracked() {
+                set_timeout(Duration::from_millis(250), move || {
+                    if hover_ticket.get_untracked() == ticket && preview.get_untracked() {
+                        window::set_expanded(expanded, false);
+                    }
+                });
+            }
+        })
+        .on_key_down(move |event: &KeyEvent| {
+            #[cfg(not(feature = "embedded"))]
+            if event.key == "Escape" && expanded.get_untracked() {
+                window::set_expanded(expanded, false);
+            }
+            #[cfg(feature = "embedded")]
+            let _ = event;
+        })
         .child(when(expanded, move || {
-            expanded_island(expanded, settings_open, settings_state, settings_page, page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, read_batteries.clone(), wechat, wechat_enabled, qq, qq_enabled)
+            expanded_island(expanded, preview, capsule, lock_open, settings_open, settings_state, settings_page, page, shelf, query, items, visible, dark, ai_state, media_state, lyrics, translation, translation_settings, launcher, launcher_settings, batteries, read_batteries.clone(), wechat, wechat_enabled, qq, qq_enabled)
         }))
-        .child(when(move || !expanded.get(), move || {
-            collapsed_island(expanded, shelf, shelf_show_count, items, dark, ai_state, media_state, lyrics)
-        }))
+        .child(when(move || !expanded.get(), capsule))
         .child(settings_window(settings_open, settings_state, items, media_state, settings_page))
         .child(translation_ui::translation_window(translation, translation_settings, settings_open, dark))
         .child(when(move || launcher.open.get(), move || launcher_ui::launcher_window(launcher, launcher_settings, dark)))
 }
 
 fn collapsed_island(
-    expanded: Signal<bool>,
+    lock_open: impl Fn(Option<IslandPage>) + Copy + 'static,
     shelf: file_shelf_ui::ShelfState,
     shelf_show_count: Signal<bool>,
     items: Signal<Vec<ClipItem>>,
@@ -629,7 +680,16 @@ fn collapsed_island(
                     .text_color(move || ai_state_color(palette(dark.get()), ai.snapshot.get().state()))
             },
         ))
-        .child(lyrics_ui::collapsed(lyrics, media_state, dark))
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(lyrics_ui::collapsed(lyrics, media_state, dark))
+                .on_press(move || {
+                    let target = media_state.get_untracked().and_then(|media| media.title).map(|_| IslandPage::Music);
+                    lock_open(target);
+                }),
+        )
         .child(when(move || ai_unseen(ai) > 0, move || {
             widgets::count_badge(
                 move || ai_unseen(ai).to_string(),
@@ -653,6 +713,7 @@ fn collapsed_island(
                     .rounded(px(11.0))
                     .bg(theme::WHITE_A08)
                     .text_color(theme::TEXT_2)
+                    .on_press(move || lock_open(Some(IslandPage::Shelf)))
                     .child(widgets::icon(icons::INBOX, 13.0))
                     .child(
                         text(move || shelf.items.get().len().to_string())
@@ -675,7 +736,7 @@ fn collapsed_island(
                 .text_color(theme::TEXT_3)
                 .child(widgets::icon(icons::CHEVRON_UP, 14.0)),
         )
-        .on_press(move || window::set_expanded(expanded, true))
+        .on_press(move || lock_open(None))
 }
 enum CopyTarget {
     Text(String),
@@ -693,8 +754,11 @@ fn copy_target(item: &ClipItem) -> CopyTarget {
     }
 }
 
-fn expanded_island(
+fn expanded_island<H: IntoElement>(
     expanded: Signal<bool>,
+    preview: Signal<bool>,
+    capsule: impl Fn() -> H + 'static,
+    lock_open: impl Fn(Option<IslandPage>) + Copy + 'static,
     settings_open: Signal<bool>,
     settings_state: SettingsState,
     settings_page: Signal<SettingsPage>,
@@ -731,16 +795,19 @@ fn expanded_island(
         .gradient_from(theme::CARD_TOP)
         .gradient_to(Color::TRANSPARENT)
         .shadow(theme::card_shadow())
-        .child(expanded_header(
-            expanded,
-            settings_open,
-            settings_state.detached,
-            page,
-            launcher,
-            launcher_settings,
-            dark,
-            ai,
-        ))
+        .child(when(preview, move || view().w_full().items_center().justify_center().child(capsule())))
+        .child(when(move || !preview.get(), move || {
+            expanded_header(
+                expanded,
+                settings_open,
+                settings_state.detached,
+                page,
+                launcher,
+                launcher_settings,
+                dark,
+                ai,
+            )
+        }))
         .child(
             // Fixed page area: the card is 420 tall and the header takes its
             // share. `min_h(0)` is what keeps it at the leftover height — a flex
@@ -752,6 +819,7 @@ fn expanded_island(
                 .min_h(px(0.0))
                 .min_w(px(0.0))
                 .mb(px(theme::ISLAND_PADDING_X))
+                .relative()
                 .flex_col()
                 .rounded(px(theme::PANEL_RADIUS))
                 .overflow_hidden()
@@ -811,6 +879,15 @@ fn expanded_island(
                 }))
                 .child(when(inline_settings, move || {
                     settings_content(settings_open, settings_state, items, media_state, settings_page)
+                }))
+                .child(when(preview, move || {
+                    view()
+                        .absolute()
+                        .top(px(0.0))
+                        .bottom(px(0.0))
+                        .left(px(0.0))
+                        .right(px(0.0))
+                        .on_press(move || lock_open(None))
                 })),
         )
 }

@@ -34,7 +34,7 @@ mod host {
     use windows::{
         Win32::{
             Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-            UI::Input::KeyboardAndMouse::{RegisterHotKey, SetFocus, MOD_CONTROL, MOD_SHIFT},
+            UI::Input::KeyboardAndMouse::{RegisterHotKey, SetFocus, MOD_CONTROL, MOD_SHIFT, VK_ESCAPE},
             System::{
                 DataExchange::{AddClipboardFormatListener, RemoveClipboardFormatListener},
                 LibraryLoader::GetModuleHandleW,
@@ -49,7 +49,7 @@ mod host {
                     GetWindowThreadProcessId, GUITHREADINFO, IsChild, MSG, PostMessageW,
                     PostQuitMessage, RegisterClassW, SetForegroundWindow,
                     SetTimer, ShowWindow, TranslateMessage, WNDCLASSW, WM_APP, WM_DESTROY,
-                    WM_CLIPBOARDUPDATE, WM_DROPFILES, WM_HOTKEY, WM_TIMER, WS_OVERLAPPED, SW_SHOW,
+                    WM_CLIPBOARDUPDATE, WM_DROPFILES, WM_HOTKEY, WM_KEYDOWN, WM_TIMER, WS_OVERLAPPED, SW_SHOW,
                 },
             },
         },
@@ -262,6 +262,10 @@ mod host {
         _id: usize,
         _data: usize,
     ) -> LRESULT {
+        if message == WM_KEYDOWN && wparam.0 == usize::from(VK_ESCAPE.0) && EXPANDED.load(Ordering::Relaxed) {
+            set_expanded(false);
+            return LRESULT(0);
+        }
         if message == WM_DROPFILES {
             let drop = HDROP(wparam.0 as *mut _);
             // SAFETY: WM_DROPFILES carries a live HDROP owned by this message.
