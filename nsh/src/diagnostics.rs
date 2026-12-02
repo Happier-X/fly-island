@@ -8,6 +8,7 @@ use std::{
 };
 
 const ENDPOINT: Option<&str> = option_env!("FOCUSD_DIAGNOSTICS_URL");
+const DEFAULT_ENDPOINT: &str = "https://fly-island-reports.370125.xyz/report";
 const STAGES: [&str; 5] = ["host_module", "host_window", "app_view", "message_loop", "panic"];
 static QUEUE: Mutex<()> = Mutex::new(());
 
@@ -16,7 +17,7 @@ pub fn configured() -> bool {
 }
 
 fn endpoint() -> Option<reqwest::Url> {
-    let url = reqwest::Url::parse(ENDPOINT?).ok()?;
+    let url = reqwest::Url::parse(ENDPOINT.unwrap_or(DEFAULT_ENDPOINT)).ok()?;
     (url.scheme() == "https").then_some(url)
 }
 
