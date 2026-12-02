@@ -46,7 +46,7 @@ mod host {
                 Shell::{DefSubclassProc, DragAcceptFiles, DragFinish, DragQueryFileW, HDROP, SetWindowSubclass},
                 WindowsAndMessaging::{
                     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetGUIThreadInfo, GetMessageW,
-                    GetWindowThreadProcessId, GUITHREADINFO, IsChild, MSG, PostMessageW,
+                    GetWindowThreadProcessId, GUITHREADINFO, IsChild, IsWindow, MSG, PostMessageW,
                     PostQuitMessage, RegisterClassW, SetForegroundWindow,
                     SetTimer, ShowWindow, TranslateMessage, WNDCLASSW, WM_APP, WM_DESTROY,
                     WM_CLIPBOARDUPDATE, WM_DROPFILES, WM_HOTKEY, WM_KEYDOWN, WM_TIMER, WS_OVERLAPPED, SW_SHOW,
@@ -426,7 +426,17 @@ mod host {
         let mut message = MSG::default();
         // SAFETY: the standard message loop for this thread's windows.
         unsafe {
-            while GetMessageW(&mut message, None, 0, 0).as_bool() {
+            loop {
+                match GetMessageW(&mut message, None, 0, 0).0 {
+                    -1 => {
+                        log::error!("GetMessageW: {}", windows::core::Error::from_win32());
+                        break;
+                    }
+                    // 独立面板关闭时，NSH 也会发送 WM_QUIT。托盘窗口仍在时继续运行。
+                    0 if IsWindow(Some(host)).as_bool() => continue,
+                    0 => break,
+                    _ => {}
+                }
                 let _ = TranslateMessage(&message);
                 DispatchMessageW(&message);
             }
