@@ -194,6 +194,8 @@ pub fn launcher_window(
 /// `LauncherView.css`: an 8px transparent stage around a 12px panel, a 16px search line over a
 /// hairline, the results in a 6px frame, and a 34px key-hint footer.
 fn content(state: LauncherState, _settings: LauncherSettingsState, dark: Signal<bool>) -> impl IntoElement {
+    let search_field = element_ref();
+    let search_focused = signal(false);
     let surface_color = move || {
         if dark.get() {
             Color::rgba(0x1c, 0x1d, 0x21, 255)
@@ -274,7 +276,16 @@ fn content(state: LauncherState, _settings: LauncherSettingsState, dark: Signal<
                                 .flex_1()
                                 .submit_behavior(SubmitBehavior::Submit)
                                 .text_size(px(16.0))
-                                .auto_focus(true)
+                                .element_ref(&search_field)
+                                .on_layout(move |bounds: &nsh_core::Bounds<nsh_core::Points>| {
+                                    if !search_focused.get_untracked()
+                                        && bounds.size.width.0 > 0.0
+                                        && bounds.size.height.0 > 0.0
+                                    {
+                                        search_focused.set(true);
+                                        search_field.focus();
+                                    }
+                                })
                                 .on_change(move |value: &str| {
                                     state.query.set(value.to_string());
                                     state.error.set(String::new());
