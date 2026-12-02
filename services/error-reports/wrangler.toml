@@ -1,0 +1,21 @@
+name = "fly-island-error-reports"
+main = "worker.mjs"
+compatibility_date = "2026-12-02"
+
+[[ratelimits]]
+name = "CLIENT_LIMIT"
+namespace_id = "440401"
+simple = { limit = 6, period = 60 }
+
+[[ratelimits]]
+name = "WRITE_LIMIT"
+namespace_id = "440402"
+simple = { limit = 10, period = 60 }
+
+[[durable_objects.bindings]]
+name = "ISSUES"
+class_name = "ErrorIssue"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ErrorIssue"]

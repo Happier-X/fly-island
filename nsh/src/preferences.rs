@@ -58,6 +58,8 @@ pub struct Preferences {
     #[serde(default)]
     pub detached_settings: bool,
     #[serde(default)]
+    pub auto_error_reports: bool,
+    #[serde(default)]
     pub locale: String,
     #[serde(default = "default_true")]
     pub clipboard_enabled: bool,
@@ -136,6 +138,7 @@ impl Default for Preferences {
         Self {
             dark: true,
             detached_settings: false,
+            auto_error_reports: false,
             locale: String::new(),
             clipboard_enabled: true,
             capture_images: true,
@@ -499,6 +502,7 @@ pub fn load() -> Preferences {
     let mail_accounts = mail.as_deref().and_then(parse_legacy_mail).unwrap_or_default();
     let preferences = Preferences {
         detached_settings: false,
+        auto_error_reports: false,
         dark: legacy.as_ref().and_then(dark_from_settings).unwrap_or(true),
         locale: locale.unwrap_or_default(),
         clipboard_enabled: clipboard.map_or(true, |(enabled, _, _)| enabled),

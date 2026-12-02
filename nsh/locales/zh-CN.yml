@@ -10,6 +10,7 @@ island:
   quit: 退出
   general: 常规
   detached_settings: 独立设置窗口
+  auto_error_reports: 自动提交错误摘要到公开 GitHub Issues
   music: 音乐
   close: 关闭设置
   settings: 设置

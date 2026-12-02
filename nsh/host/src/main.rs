@@ -57,6 +57,7 @@ mod host {
     };
 
     use crate::{island, tray, wechat};
+    use nsh_app_focusd_island_nsh::diagnostics;
 
     pub const APP_ID: &str = "com.focusd.island.nsh";
     pub const HOTKEY_TOGGLE: i32 = 1;
@@ -295,7 +296,8 @@ mod host {
     }
 
     pub fn run() -> std::process::ExitCode {
-        env_logger::init();
+        diagnostics::start();
+        log::info!("开始初始化宿主");
         crate::autostart::migrate_legacy_name();
         // SAFETY: process setup before any window exists.
         unsafe {
@@ -311,7 +313,7 @@ mod host {
             let instance = match GetModuleHandleW(None) {
                 Ok(module) => module,
                 Err(error) => {
-                    log::error!("GetModuleHandleW: {error}");
+                    diagnostics::error("host_module", Some(error.code().0), &error);
                     return std::process::ExitCode::FAILURE;
                 }
             };
@@ -338,7 +340,7 @@ mod host {
             ) {
                 Ok(hwnd) => hwnd,
                 Err(error) => {
-                    log::error!("CreateWindowExW: {error}");
+                    diagnostics::error("host_window", Some(error.code().0), &error);
                     return std::process::ExitCode::FAILURE;
                 }
             }
@@ -353,6 +355,7 @@ mod host {
         nsh_app_focusd_island_nsh::embedded::install_pick(on_pick);
         nsh_app_focusd_island_nsh::embedded::set_host_expanded(false);
 
+        log::info!("开始创建应用窗口");
         let view = match AppView::new(
             None,
             AppOptions {
@@ -367,7 +370,7 @@ mod host {
         ) {
             Ok(view) => view,
             Err(error) => {
-                log::error!("AppView::new: {error}");
+                diagnostics::error("app_view", None, &error);
                 return std::process::ExitCode::FAILURE;
             }
         };
@@ -383,6 +386,7 @@ mod host {
         view.load(App::Rust(root));
         island::log_displays();
         view.show();
+        log::info!("已请求显示应用窗口");
         let app = app_hwnd();
         // SAFETY: the AppView window is live and owns the subclass for the process lifetime.
         unsafe {
@@ -419,6 +423,7 @@ mod host {
                 log::warn!("AddClipboardFormatListener failed");
             }
             tray::add(host);
+            log::info!("已请求添加托盘图标");
             island::apply(false);
             SetTimer(Some(host), WM_HOST_TIMER, 400, None);
         }
@@ -429,7 +434,8 @@ mod host {
             loop {
                 match GetMessageW(&mut message, None, 0, 0).0 {
                     -1 => {
-                        log::error!("GetMessageW: {}", windows::core::Error::from_thread());
+                        let error = windows::core::Error::from_thread();
+                        diagnostics::error("message_loop", Some(error.code().0), &error);
                         break;
                     }
                     // 独立面板关闭时，NSH 也会发送 WM_QUIT。托盘窗口仍在时继续运行。

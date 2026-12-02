@@ -21,6 +21,7 @@ mod screenshot_advanced_ui;
 mod sound;
 mod translation;
 mod translation_ui;
+pub mod diagnostics;
 pub mod update;
 mod update_ui;
 mod clipboard;
@@ -202,6 +203,7 @@ struct LyricsSettingsState {
 #[derive(Clone, Copy)]
 struct SettingsState {
     detached: Signal<bool>,
+    auto_error_reports: Signal<bool>,
     dark: Signal<bool>,
     clipboard_enabled: Signal<bool>,
     capture_images: Signal<bool>,
@@ -381,6 +383,7 @@ pub fn App() -> impl IntoElement {
     };
     let settings_state = SettingsState {
         detached: signal(saved.detached_settings),
+        auto_error_reports: signal(saved.auto_error_reports),
         dark,
         clipboard_enabled,
         capture_images,
@@ -2615,6 +2618,9 @@ fn settings_page_body(
                 .child(section_label(move || t!("island.language"), state))
                 .child(locale_row(state))
                 .child(toggle_row(move || t!("island.detached_settings"), state.detached, state))
+                .child(when(diagnostics::configured(), move || {
+                    toggle_row(move || t!("island.auto_error_reports"), state.auto_error_reports, state)
+                }))
                 .child(toggle_row(move || t!("island.shelf_show_count"), state.shelf_show_count, state))
         }))
         .child(when(move || page.get() == SettingsPage::Appearance, move || {
@@ -3382,6 +3388,7 @@ fn save_settings(state: SettingsState) {
     preferences::save(&preferences::Preferences {
         dark: state.dark.get_untracked(),
         detached_settings: state.detached.get_untracked(),
+        auto_error_reports: state.auto_error_reports.get_untracked(),
         locale: locale().as_str().to_string(),
         clipboard_enabled: state.clipboard_enabled.get_untracked(),
         capture_images: state.capture_images.get_untracked(),
