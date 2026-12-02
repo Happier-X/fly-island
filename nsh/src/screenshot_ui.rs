@@ -179,31 +179,21 @@ pub fn settings_section(state: ScreenshotSettingsState, dark: Signal<bool>) -> i
                         .items_center()
                         .gap(px(6.0))
                         .child(
-                            view()
-                                .relative()
-                                .child(key_chip(
-                                    move || {
-                                        if state.recording.get() {
-                                            t!("island.screenshot_recording")
-                                        } else {
-                                            state.shortcut.get()
-                                        }
-                                    },
-                                    move || state.recording.get(),
-                                    dark,
-                                    move || {},
-                                ))
-                                .child(
-                                    input()
-                                        .readonly(true)
-                                        .value(move || String::new())
-                                        .opacity(0.0)
-                                        .w(px(1.0))
-                                        .h(px(1.0))
-                                        .auto_focus(move || state.recording.get())
-                                        .element_ref(&capture)
-                                        .on_key_down(move |event: &KeyEvent| record_shortcut(state, event)),
-                                ),
+                            key_chip(
+                                move || {
+                                    if state.recording.get() {
+                                        t!("island.screenshot_recording")
+                                    } else {
+                                        state.shortcut.get()
+                                    }
+                                },
+                                move || state.recording.get(),
+                                dark,
+                                move || {},
+                            )
+                            .focusable(true)
+                            .element_ref(&capture)
+                            .on_key_down(move |event: &KeyEvent| record_shortcut(state, event)),
                         )
                         .child(try_button(
                             move || {
@@ -492,7 +482,7 @@ pub(crate) fn key_chip(
     recording: impl Fn() -> bool + Copy + 'static,
     _dark: Signal<bool>,
     on_press: impl Fn() + 'static,
-) -> impl IntoElement {
+) -> View {
     view()
         .flex_row()
         .items_center()
