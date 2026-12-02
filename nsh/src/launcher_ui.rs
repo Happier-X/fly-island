@@ -194,6 +194,7 @@ pub fn launcher_window(
 /// `LauncherView.css`: an 8px transparent stage around a 12px panel, a 16px search line over a
 /// hairline, the results in a 6px frame, and a 34px key-hint footer.
 fn content(state: LauncherState, _settings: LauncherSettingsState, dark: Signal<bool>) -> impl IntoElement {
+    let window = nsh_core::element::desktop::current_window();
     let search_field = element_ref();
     let search_focused = signal(false);
     let surface_color = move || {
@@ -283,6 +284,7 @@ fn content(state: LauncherState, _settings: LauncherSettingsState, dark: Signal<
                                         && bounds.size.height.0 > 0.0
                                     {
                                         search_focused.set(true);
+                                        window.focus();
                                         search_field.focus();
                                     }
                                 })
