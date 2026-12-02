@@ -429,7 +429,7 @@ mod host {
             loop {
                 match GetMessageW(&mut message, None, 0, 0).0 {
                     -1 => {
-                        log::error!("GetMessageW: {}", windows::core::Error::from_win32());
+                        log::error!("GetMessageW: {}", windows::core::Error::from_thread());
                         break;
                     }
                     // 独立面板关闭时，NSH 也会发送 WM_QUIT。托盘窗口仍在时继续运行。
