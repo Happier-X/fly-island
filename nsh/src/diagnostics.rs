@@ -43,7 +43,8 @@ pub fn start() {
     let mut logger = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(
         "warn,focusd_island_host=info,nsh_app_focusd_island_nsh::diagnostics=info",
     ));
-    if let Some(dir) = directory() {
+    let dir = directory();
+    if let Some(dir) = &dir {
         let path = dir.join("host.log");
         if fs::create_dir_all(&dir).is_ok()
             && let Ok(file) = OpenOptions::new().create(true).append(true).open(&path)
@@ -53,9 +54,6 @@ pub fn start() {
             }
             logger.target(env_logger::Target::Pipe(Box::new(file)));
         }
-        if let Some(url) = endpoint().filter(|_| opted_in()) {
-            std::thread::spawn(move || submit(&dir, url));
-        }
     }
     logger.init();
     log::info!("灵动岛 {}", crate::update::current_version());
@@ -64,6 +62,9 @@ pub fn start() {
         error("panic", None, panic);
         previous(panic);
     }));
+    if let (Some(dir), Some(url)) = (dir, endpoint().filter(|_| opted_in())) {
+        std::thread::spawn(move || submit(&dir, url));
+    }
 }
 
 pub fn error(stage: &'static str, code: Option<i32>, detail: &dyn std::fmt::Display) {
@@ -86,7 +87,7 @@ pub fn error(stage: &'static str, code: Option<i32>, detail: &dyn std::fmt::Disp
 
 fn submit(dir: &Path, url: reqwest::Url) {
     let Ok(client) = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(25))
         .redirect(reqwest::redirect::Policy::none())
         .build()
     else {
@@ -108,13 +109,24 @@ fn submit(dir: &Path, url: reqwest::Url) {
             "stage": stage,
             "code": report["code"],
         })).send();
-        if !response.is_ok_and(|response| response.status().is_success()) {
-            break;
-        }
+        let status = match response {
+            Ok(response) if response.status().is_success() => response.status(),
+            Ok(response) => {
+                log::warn!("错误摘要提交未获确认 ({stage}): HTTP {}", response.status());
+                break;
+            }
+            Err(error) => {
+                log::warn!("错误摘要提交未获确认 ({stage}): {}", error.without_url());
+                break;
+            }
+        };
         if let Ok(_queue) = QUEUE.lock()
             && fs::read(&path).is_ok_and(|current| current == raw)
         {
-            let _ = fs::remove_file(path);
+            match fs::remove_file(path) {
+                Ok(()) => log::info!("错误摘要已确认并清除 ({stage}): HTTP {status}"),
+                Err(error) => log::warn!("错误摘要收到 HTTP {status}，但清除失败 ({stage}): {error}"),
+            }
         }
     }
 }

@@ -2444,7 +2444,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-app-focusd-island-nsh"
-version = "4.0.4"
+version = "4.0.6"
 dependencies = [
  "airsnip",
  "arboard",
