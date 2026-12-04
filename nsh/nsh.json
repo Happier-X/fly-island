@@ -1,7 +1,7 @@
 {
   "name": "灵动岛",
   "id": "com.focusd.island.nsh",
-  "version": "4.0.6",
+  "version": "4.0.7",
   "build": 1,
   "nsh": "=0.7.2",
   "rust": ".",
