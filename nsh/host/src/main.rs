@@ -49,7 +49,7 @@ mod host {
                     GetWindowThreadProcessId, GUITHREADINFO, IsChild, IsWindow, MSG, PostMessageW,
                     PostQuitMessage, RegisterClassW, SetForegroundWindow,
                     SetTimer, ShowWindow, TranslateMessage, WNDCLASSW, WM_APP, WM_DESTROY,
-                    WM_CLIPBOARDUPDATE, WM_DROPFILES, WM_HOTKEY, WM_KEYDOWN, WM_TIMER, WS_OVERLAPPED, SW_SHOW,
+                    WA_INACTIVE, WM_ACTIVATE, WM_CLIPBOARDUPDATE, WM_DROPFILES, WM_HOTKEY, WM_KEYDOWN, WM_TIMER, WS_OVERLAPPED, SW_SHOW,
                 },
             },
         },
@@ -263,6 +263,12 @@ mod host {
         _id: usize,
         _data: usize,
     ) -> LRESULT {
+        if message == WM_ACTIVATE
+            && (wparam.0 & 0xffff) == WA_INACTIVE as usize
+            && EXPANDED.load(Ordering::Relaxed)
+        {
+            on_expand(false);
+        }
         if message == WM_KEYDOWN && wparam.0 == usize::from(VK_ESCAPE.0) && EXPANDED.load(Ordering::Relaxed) {
             set_expanded(false);
             return LRESULT(0);
