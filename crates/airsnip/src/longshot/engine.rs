@@ -107,6 +107,9 @@ impl Canvas {
     }
 
     pub fn height(&self) -> u32 {
+        if let Some(first) = &self.first {
+            return (first.len() / (self.w as usize * 4)) as u32;
+        }
         self.header_h + self.content_rows + self.footer_h
     }
 
@@ -117,16 +120,13 @@ impl Canvas {
 
     /// 处理一帧。`frame` 与上一帧同尺寸（宽 `w`、高 `h`）。
     pub fn push(&mut self, frame: &[u8], h: u32) -> Step {
-        // 首帧推入：建立画布。
+        // 等到画面变化再识别固定页眉和页脚。
+        if self.first.as_deref() == Some(frame) {
+            self.still_run += 1;
+            return Step::Still;
+        }
         if let Some(first) = self.first.take() {
-            let (mut t, mut b) = stitch::fixed_regions(&first, frame, self.w, h, &self.params);
-            // 完全静止（首帧==本帧）时不算页眉/页脚：整帧内容应入画布。
-            if t >= h {
-                t = 0;
-                b = 0;
-            }
-            let t = if t >= self.params.min_fixed { t } else { 0 };
-            let b = if b >= self.params.min_fixed { b } else { 0 };
+            let (t, b) = stitch::fixed_regions(&first, frame, self.w, h, &self.params);
             // 首帧页眉/页脚入 header/footer，内容区入画布。
             let stride = self.w as usize * 4;
             if t > 0 {
@@ -214,6 +214,10 @@ impl Canvas {
     /// 取整图第 `y` 行（含页眉与页脚）。
     fn row_at(&self, y: u32) -> Option<&[u8]> {
         let stride = self.w as usize * 4;
+        if let Some(first) = &self.first {
+            let offset = y as usize * stride;
+            return first.get(offset..offset + stride);
+        }
         if y < self.header_h {
             let o = y as usize * stride;
             return self.header.get(o..o + stride);
@@ -260,6 +264,9 @@ impl Canvas {
 
     /// 导出画布像素（页眉 + 内容 + 页脚）。
     pub fn to_pixmap(&self) -> Option<tiny_skia::Pixmap> {
+        if let Some(first) = &self.first {
+            return tiny_skia::Pixmap::from_vec(first.clone(), tiny_skia::IntSize::from_wh(self.w, self.height())?);
+        }
         let mut out = RowBuffer::new(self.w);
         if self.header_h > 0 {
             let mut hdr = RowBuffer::new(self.w);
