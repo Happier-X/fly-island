@@ -504,7 +504,7 @@ pub fn App() -> impl IntoElement {
     window::install_tray(expanded);
     window::install_shortcut(expanded);
     #[cfg(feature = "embedded")]
-    embedded::start(expanded, settings_open);
+    embedded::start(expanded, settings_open, preview);
     effect(move || {
         if settings_open.get() && !settings_state.detached.get() {
             preview.set(false);
@@ -594,6 +594,7 @@ pub fn App() -> impl IntoElement {
         .on_mouse_leave(move |_: &MouseEvent| {
             let ticket = hover_ticket.get_untracked() + 1;
             hover_ticket.set(ticket);
+            #[cfg(not(feature = "embedded"))]
             if preview.get_untracked() {
                 set_timeout(Duration::from_millis(250), move || {
                     if hover_ticket.get_untracked() == ticket && preview.get_untracked() {

@@ -11,7 +11,7 @@ use std::sync::{
 
 use nsh_core::prelude::*;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 static EXPANDED: AtomicBool = AtomicBool::new(false);
 static POINTER_THROUGH: AtomicBool = AtomicBool::new(false);
@@ -27,12 +27,14 @@ static DRAG_PATHS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static DRAG_RESULT: Mutex<Option<Result<(), String>>> = Mutex::new(None);
 static PICK_RESULT: Mutex<Option<Result<Vec<String>, String>>> = Mutex::new(None);
 static ON_EXPAND: OnceLock<fn(bool)> = OnceLock::new();
+static CURSOR_OUTSIDE: OnceLock<fn() -> bool> = OnceLock::new();
 static ON_DRAG: OnceLock<fn()> = OnceLock::new();
 static ON_PICK: OnceLock<fn()> = OnceLock::new();
 
 /// The host installs the function it uses to resize its window.
-pub fn install(on_expand: fn(bool)) {
+pub fn install(on_expand: fn(bool), cursor_outside: fn() -> bool) {
     let _ = ON_EXPAND.set(on_expand);
+    let _ = CURSOR_OUTSIDE.set(cursor_outside);
 }
 
 /// Called by the app's click handlers: expands or collapses the host window.
@@ -185,9 +187,10 @@ pub fn pointer_through() -> bool {
 }
 
 /// Polls the host's state on the engine thread and applies it to the UI.
-pub fn start(expanded: Signal<bool>, settings_open: Signal<bool>) {
+pub fn start(expanded: Signal<bool>, settings_open: Signal<bool>, preview: Signal<bool>) {
     spawn(async move {
         let mut through = false;
+        let mut left_at = None;
         loop {
             timer(Duration::from_millis(60)).await;
             if take_settings_request() {
@@ -196,6 +199,14 @@ pub fn start(expanded: Signal<bool>, settings_open: Signal<bool>) {
             let wanted = wanted_expanded();
             if wanted != expanded.get_untracked() {
                 expanded.set(wanted);
+            }
+            if wanted && preview.get_untracked() && CURSOR_OUTSIDE.get().is_some_and(|outside| outside()) {
+                if left_at.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(250) {
+                    crate::window::set_expanded(expanded, false);
+                    left_at = None;
+                }
+            } else {
+                left_at = None;
             }
             let next = pointer_through();
             if next != through {

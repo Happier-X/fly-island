@@ -198,6 +198,14 @@ fn reveal_if_hovered() {
     }
 }
 
+pub fn cursor_outside() -> bool {
+    let mut rect = RECT::default();
+    let mut point = POINT::default();
+    // SAFETY: 只读取窗口边界和光标坐标。
+    (unsafe { GetWindowRect(app_hwnd(), &mut rect).is_ok() && GetCursorPos(&mut point).is_ok() })
+        && (point.x < rect.left || point.x >= rect.right || point.y < rect.top || point.y >= rect.bottom)
+}
+
 pub fn watch() {
     let app = app_hwnd();
     if app.0.is_null() {

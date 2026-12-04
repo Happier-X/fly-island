@@ -350,7 +350,7 @@ mod host {
             log::warn!("{error}");
         }
 
-        nsh_app_focusd_island_nsh::embedded::install(on_expand);
+        nsh_app_focusd_island_nsh::embedded::install(on_expand, island::cursor_outside);
         nsh_app_focusd_island_nsh::embedded::install_drag(on_drag);
         nsh_app_focusd_island_nsh::embedded::install_pick(on_pick);
         nsh_app_focusd_island_nsh::embedded::set_host_expanded(false);
