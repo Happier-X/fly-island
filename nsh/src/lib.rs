@@ -203,6 +203,7 @@ struct LyricsSettingsState {
 #[derive(Clone, Copy)]
 struct SettingsState {
     detached: Signal<bool>,
+    auto_tuck: Signal<bool>,
     auto_error_reports: Signal<bool>,
     dark: Signal<bool>,
     clipboard_enabled: Signal<bool>,
@@ -383,6 +384,7 @@ pub fn App() -> impl IntoElement {
     };
     let settings_state = SettingsState {
         detached: signal(saved.detached_settings),
+        auto_tuck: signal(saved.auto_tuck),
         auto_error_reports: signal(saved.auto_error_reports),
         dark,
         clipboard_enabled,
@@ -504,7 +506,15 @@ pub fn App() -> impl IntoElement {
     window::install_tray(expanded);
     window::install_shortcut(expanded);
     #[cfg(feature = "embedded")]
-    embedded::start(expanded, settings_open, preview);
+    {
+        embedded::start(expanded, settings_open, preview);
+        effect(move || {
+            let enabled = settings_state.auto_tuck.get();
+            let settings = settings_open.get();
+            let hovering = preview.get();
+            embedded::set_idle_tuck_allowed(enabled && !settings && !hovering);
+        });
+    }
     effect(move || {
         if settings_open.get() && !settings_state.detached.get() {
             preview.set(false);
@@ -2619,6 +2629,9 @@ fn settings_page_body(
                 .child(section_label(move || t!("island.language"), state))
                 .child(locale_row(state))
                 .child(toggle_row(move || t!("island.detached_settings"), state.detached, state))
+                .child(when(|| cfg!(feature = "embedded"), move || {
+                    toggle_row(move || t!("island.auto_tuck"), state.auto_tuck, state)
+                }))
                 .child(when(diagnostics::configured(), move || {
                     toggle_row(move || t!("island.auto_error_reports"), state.auto_error_reports, state)
                 }))
@@ -3389,6 +3402,7 @@ fn save_settings(state: SettingsState) {
     preferences::save(&preferences::Preferences {
         dark: state.dark.get_untracked(),
         detached_settings: state.detached.get_untracked(),
+        auto_tuck: state.auto_tuck.get_untracked(),
         auto_error_reports: state.auto_error_reports.get_untracked(),
         locale: locale().as_str().to_string(),
         clipboard_enabled: state.clipboard_enabled.get_untracked(),

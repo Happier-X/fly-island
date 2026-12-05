@@ -1,9 +1,12 @@
 //! Host-side bounds, tuck, fullscreen and monitor/DPI probes.
 
 use std::{
+    cell::Cell,
     sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+
+use nsh_app_focusd_island_nsh::{embedded, focus};
 
 use windows::{
     Win32::{
@@ -35,6 +38,7 @@ const EXPANDED_WIDTH: f32 = 620.0;
 const EXPANDED_HEIGHT: f32 = 420.0;
 const TOP_GAP: f32 = 8.0;
 const TUCKED_VISIBLE_EDGE: f32 = 10.0;
+const IDLE_TUCK_DELAY: Duration = Duration::from_secs(30);
 
 static LAST_MONITOR: AtomicIsize = AtomicIsize::new(0);
 static LAST_DPI: AtomicI32 = AtomicI32::new(0);
@@ -46,6 +50,10 @@ static LAST_DISPLAYS: AtomicU64 = AtomicU64::new(0);
 static DISPLAY_SETTLE_UNTIL: AtomicU64 = AtomicU64::new(0);
 static TUCKED: AtomicBool = AtomicBool::new(false);
 static FULLSCREEN_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static IDLE_SINCE: Cell<Option<Instant>> = const { Cell::new(None) };
+}
 
 fn monitor_dpi(monitor: HMONITOR) -> u32 {
     let mut dpi_x = 96u32;
@@ -63,6 +71,7 @@ fn size(open: bool) -> (f32, f32) {
 }
 
 pub fn apply(open: bool) {
+    IDLE_SINCE.set(None);
     let app = app_hwnd();
     if app.0.is_null() || FULLSCREEN_HIDDEN.load(Ordering::Relaxed) {
         return;
@@ -118,16 +127,27 @@ fn center_on(monitor: HMONITOR, open: bool) {
 
 /// Tucks the collapsed island above the top edge, or reveals it.
 pub fn toggle_tuck() {
-    if EXPANDED.load(Ordering::Relaxed) {
-        crate::host::set_expanded(false);
-    }
     let tucked = !TUCKED.load(Ordering::Relaxed);
     TUCKED.store(tucked, Ordering::Relaxed);
     log::info!("tuck: {tucked}");
-    center_on(
-        unsafe { MonitorFromWindow(app_hwnd(), MONITOR_DEFAULTTONEAREST) },
-        false,
-    );
+    crate::host::set_expanded(false);
+}
+
+fn tuck_if_idle() {
+    if TUCKED.load(Ordering::Relaxed)
+        || !embedded::idle_tuck_allowed()
+        || focus::input_focused()
+        || !cursor_outside()
+    {
+        IDLE_SINCE.set(None);
+        return;
+    }
+    let now = Instant::now();
+    let since = IDLE_SINCE.get().unwrap_or(now);
+    IDLE_SINCE.set(Some(since));
+    if now.duration_since(since) >= IDLE_TUCK_DELAY {
+        toggle_tuck();
+    }
 }
 
 fn fullscreen_active() -> bool {
@@ -213,13 +233,14 @@ pub fn watch() {
     }
     refresh_displays();
     check_fullscreen();
-    if now_ms() < DISPLAY_SETTLE_UNTIL.load(Ordering::Relaxed) {
-        return;
-    }
-    if FULLSCREEN_HIDDEN.load(Ordering::Relaxed) {
+    if now_ms() < DISPLAY_SETTLE_UNTIL.load(Ordering::Relaxed)
+        || FULLSCREEN_HIDDEN.load(Ordering::Relaxed)
+    {
+        IDLE_SINCE.set(None);
         return;
     }
     reveal_if_hovered();
+    tuck_if_idle();
     // SAFETY: the live view window; the calls only read state.
     let monitor = unsafe { MonitorFromWindow(app, MONITOR_DEFAULTTONEAREST) };
     let dpi = monitor_dpi(monitor);

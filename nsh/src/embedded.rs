@@ -22,6 +22,7 @@ static WECHAT_ENABLED: AtomicBool = AtomicBool::new(true);
 static WECHAT_AVAILABLE: AtomicBool = AtomicBool::new(false);
 static WECHAT_FOCUS_REQUEST: AtomicBool = AtomicBool::new(false);
 static SETTINGS_REQUEST: AtomicBool = AtomicBool::new(false);
+static IDLE_TUCK_ALLOWED: AtomicBool = AtomicBool::new(false);
 static DROPPED_FILES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static DRAG_PATHS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static DRAG_RESULT: Mutex<Option<Result<(), String>>> = Mutex::new(None);
@@ -52,6 +53,14 @@ pub fn set_host_expanded(open: bool) {
 
 pub fn wanted_expanded() -> bool {
     EXPANDED.load(Ordering::Relaxed)
+}
+
+pub fn set_idle_tuck_allowed(allowed: bool) {
+    IDLE_TUCK_ALLOWED.store(allowed, Ordering::Relaxed);
+}
+
+pub fn idle_tuck_allowed() -> bool {
+    IDLE_TUCK_ALLOWED.load(Ordering::Relaxed)
 }
 
 pub fn set_pointer_through(through: bool) {

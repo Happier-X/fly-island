@@ -57,6 +57,8 @@ pub struct Preferences {
     pub dark: bool,
     #[serde(default)]
     pub detached_settings: bool,
+    #[serde(default = "default_true")]
+    pub auto_tuck: bool,
     #[serde(default)]
     pub auto_error_reports: bool,
     #[serde(default)]
@@ -138,6 +140,7 @@ impl Default for Preferences {
         Self {
             dark: true,
             detached_settings: false,
+            auto_tuck: true,
             auto_error_reports: false,
             locale: String::new(),
             clipboard_enabled: true,
@@ -502,6 +505,7 @@ pub fn load() -> Preferences {
     let mail_accounts = mail.as_deref().and_then(parse_legacy_mail).unwrap_or_default();
     let preferences = Preferences {
         detached_settings: false,
+        auto_tuck: legacy.as_ref().is_none_or(|item| item.auto_tuck),
         auto_error_reports: false,
         dark: legacy.as_ref().and_then(dark_from_settings).unwrap_or(true),
         locale: locale.unwrap_or_default(),
@@ -555,6 +559,8 @@ pub fn load() -> Preferences {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LegacySettings {
+    #[serde(default = "default_true")]
+    auto_tuck: bool,
     #[serde(default)]
     appearance_mode: String,
     #[serde(default)]

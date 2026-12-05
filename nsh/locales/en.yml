@@ -10,6 +10,7 @@ island:
   quit: Quit
   general: General
   detached_settings: Separate settings window
+  auto_tuck: Hide at screen edge when idle
   auto_error_reports: Send error summaries to public GitHub Issues
   music: Music
   close: Close settings

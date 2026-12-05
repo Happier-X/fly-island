@@ -57,7 +57,8 @@
 | `launcher*` | 已接入：启用、触发方式/快捷键、搜索项、搜索引擎、目录从旧 LevelDB 导入并写入 settings.json |
 | `qq*`、`mail*` | 已接入：QQ 开关、邮箱 accounts/host/enabled 从旧 LevelDB 导入；授权码保留在 Windows 凭据管理器 |
 | `battery*`、`game*` | 对应功能迁移时再接 |
-| `showTitle`、`showCollapsedText`、`collapsedLayout`、`collapsedShowCover`、`expandTrigger`、`hover*`、`autoTuck*`、`autoCollapse*`、`minimizeAction`、`tuckedHoverAction`、`revealOnMessage` | 岛屿行为迁移时再接；当前宿主只提供手动贴边/展开 |
+| `autoTuck` | 已接入「设置 → 常规 → 闲置时贴边隐藏」，默认开启。鼠标离开小岛 30 秒后贴边，悬停屏幕边缘可露出。NSH 使用 `settings.json` 的 `auto_tuck`，从旧版首次导入时保留原开关 |
+| `showTitle`、`showCollapsedText`、`collapsedLayout`、`collapsedShowCover`、`expandTrigger`、`hover*`、其余 `autoTuck*`、`autoCollapse*`、`minimizeAction`、`tuckedHoverAction`、`revealOnMessage` | 岛屿行为迁移时再接 |
 
 ## 验收
 
