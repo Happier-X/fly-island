@@ -142,6 +142,10 @@ pub fn install_and_restart(installer: &Path, target: &Path) -> Result<(), String
     Ok(())
 }
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// 设置页中的更新清单地址；空值使用官方地址。
 pub fn normalize_endpoint(value: &str) -> String {
     value.trim().to_string()
