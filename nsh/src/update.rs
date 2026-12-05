@@ -86,7 +86,8 @@ pub fn check(endpoint: &str) -> Result<Option<Available>, String> {
 /// 下载安装包并校验 SHA-256。
 pub fn download_installer(available: &Available, parent: &Path) -> Result<PathBuf, String> {
     let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(120))
+        .connect_timeout(Duration::from_secs(12))
+        .timeout(Duration::from_secs(300))
         .build()
         .map_err(|error| format!("创建下载请求失败：{error}"))?;
     let response = client

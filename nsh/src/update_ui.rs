@@ -52,6 +52,7 @@ pub fn start(endpoint: String, auto_check: bool) -> UpdateState {
                     state.error.set(String::new());
                 }
                 Event::Check(Err(error)) | Event::Install(Err(error)) => {
+                    state.status.set(String::new());
                     state.error.set(error);
                 }
                 Event::Install(Ok(())) => {
