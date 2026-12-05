@@ -10,8 +10,8 @@
 // CHROME_PATH picks the browser; REGRESSION_PORT the Vite port (default: a free one).
 // Both ports are free ones picked per run: lanes run this at the same time, and with fixed
 // ports one run would test another lane's Vite and read another lane's browser.
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -91,6 +91,80 @@ export function freePort() {
       server.close(() => resolve(port));
     });
   });
+}
+
+const PROFILE_PREFIX = "fly-regression-";
+/** A profile nobody claims and nobody touched for this long is a run that was killed. */
+const STALE_PROFILE_MS = 5 * 60_000;
+
+/** True while a process with this id still exists. */
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ends a child and everything it started. Killing only the process itself leaves Chromium's
+ * own children (and, on Windows, the browser's helpers) running with the profile directory open.
+ */
+function killTree(child) {
+  if (!child || !child.pid || child.exitCode !== null) return;
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { stdio: "ignore" });
+    return;
+  }
+  try {
+    // The child is spawned detached, so its group id is its pid.
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    child.kill("SIGKILL");
+  }
+}
+
+/** Resolves when the child exits, or after `timeoutMs`; a run must not hang on a stuck kill. */
+function waitForExit(child, timeoutMs) {
+  if (!child || child.exitCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      child.off("exit", done);
+      resolve();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    child.once("exit", done);
+  });
+}
+
+/**
+ * Removes temp profiles from runs that were killed before their cleanup ran. Each profile
+ * records its owner, so a lane running right now keeps its own; one touched very recently is
+ * left alone too, in case the owner file has not been written yet.
+ */
+function sweepStaleProfiles() {
+  let entries;
+  try {
+    entries = readdirSync(tmpdir(), { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith(PROFILE_PREFIX)) continue;
+    const dir = path.join(tmpdir(), entry.name);
+    let owner = null;
+    try {
+      owner = JSON.parse(readFileSync(path.join(dir, "owner.json"), "utf8"));
+    } catch { /* older profiles have no owner file */ }
+    if (owner?.pid && isAlive(owner.pid)) continue;
+    try {
+      if (Date.now() - statSync(dir).mtimeMs < STALE_PROFILE_MS) continue;
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      console.log(`Removed the profile of an interrupted run: ${dir}`);
+    } catch { /* a profile that will not go must not fail this run */ }
+  }
 }
 
 /** A DevTools protocol session on the browser's first tab. */
@@ -177,9 +251,22 @@ export async function withRegressionBrowser(root, firstPage, use) {
   const vitePort = Number(process.env.REGRESSION_PORT ?? await freePort());
   const debugPort = await freePort();
   const base = `http://localhost:${vitePort}/tests/regression/`;
-  const profile = mkdtempSync(path.join(tmpdir(), "fly-regression-"));
-  const vite = spawn(process.execPath, [path.join(root, "node_modules/vite/bin/vite.js"), "--port", String(vitePort), "--strictPort"], { cwd: root, stdio: "ignore" });
+  sweepStaleProfiles();
+  const profile = mkdtempSync(path.join(tmpdir(), PROFILE_PREFIX));
+  writeFileSync(path.join(profile, "owner.json"), JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
+  // Detached on POSIX so the whole group can be killed at once; on Windows killTree uses taskkill /T.
+  const detached = process.platform !== "win32";
+  const vite = spawn(process.execPath, [path.join(root, "node_modules/vite/bin/vite.js"), "--port", String(vitePort), "--strictPort"], { cwd: root, stdio: "ignore", detached });
   let browser;
+  // Ctrl-C must not leave the browser and Vite behind either: take them down on the way out.
+  const onSignal = (signal) => {
+    killTree(browser);
+    killTree(vite);
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 }); } catch { /* best effort */ }
+    process.exit(signal === "SIGINT" ? 130 : 143);
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
   try {
     await waitForHttp(`${base}${firstPage.split("?")[0]}`, 30_000);
     // Something else answering on the port (Vite could not take it) is not this checkout's code.
@@ -190,19 +277,23 @@ export async function withRegressionBrowser(root, firstPage, use) {
     // REGRESSION_GPU=1 draws on the graphics card through Direct3D, as WebView2 does
     // (scripts/measure-island-motion.mjs --gpu); otherwise in software, the same on every machine.
     const graphics = process.env.REGRESSION_GPU ? ["--use-angle=d3d11", "--enable-gpu-rasterization", "--ignore-gpu-blocklist"] : ["--disable-gpu"];
-    browser = spawn(findBrowser(), ["--headless=new", ...graphics, "--no-first-run", "--no-default-browser-check", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, "--window-size=1280,900", "about:blank"], { stdio: "ignore" });
+    browser = spawn(findBrowser(), ["--headless=new", ...graphics, "--no-first-run", "--no-default-browser-check", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, `--lang=${language}`, `--accept-lang=${language}`, "--window-size=1280,900", "about:blank"], { stdio: "ignore", detached });
     const session = await connect(debugPort);
     const result = await use({ session, base });
     session.close();
     return result;
   } finally {
-    browser?.kill();
-    vite.kill();
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    killTree(browser);
+    killTree(vite);
+    // Delete the profile only once the processes holding it are gone.
+    await Promise.all([waitForExit(browser, 10_000), waitForExit(vite, 10_000)]);
     await sleep(300);
     // The browser can still hold files in its profile for a moment; a leftover temp
     // folder must not turn a finished run into a failure.
     try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+      rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
     } catch (error) {
       console.warn(`Could not remove ${profile}: ${error instanceof Error ? error.message : error}`);
     }
